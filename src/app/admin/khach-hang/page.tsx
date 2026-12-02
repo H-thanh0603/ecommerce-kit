@@ -1,4 +1,6 @@
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
+import { notFound } from "next/navigation";
+import { requireStaff } from "@/server/auth";
 import Link from "next/link";
 import { listCustomers } from "@/server/commerce";
 import { siteConfig } from "@/config/site";
@@ -21,6 +23,8 @@ export default async function AdminCustomers({
   searchParams: Promise<{ q?: string; page?: string }>;
 }) {
   enterTenant(await resolveRequestTenant());
+  // Lớp 2 sau proxy: trang đọc DB trực tiếp → tự chặn nhân viên ngoài vai (marketing không xem PII đơn/khách).
+  if (!(await requireStaff("/admin/khach-hang"))) notFound();
   const sp = await searchParams;
   const q = (sp.q || "").trim();
   const page = Math.max(1, Number(sp.page || 1) || 1);

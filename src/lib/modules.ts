@@ -113,4 +113,6 @@ export const moduleCatalog = [
   { id: "abandoned", name: "Nhắc giỏ bỏ quên", included: true, files: ["src/server/abandoned.ts", "src/app/api/cron/abandoned-cart"] },
   { id: "admin-command-palette", name: "Command palette ⌘K (admin)", flag: "commandPalette", files: ["src/components/admin/CommandPalette.tsx", "src/lib/admin-nav.ts", "src/server/admin-search.ts"] },
   { id: "admin-saved-views", name: "Bộ lọc lưu sẵn (admin)", flag: "savedViews", files: ["src/components/admin/SavedViews.tsx", "src/server/admin-views.ts"] },
+  { id: "cod-risk", name: "COD Risk Shield — chống bom hàng", flag: "codRisk", files: ["src/lib/cod-risk.ts", "src/server/cod-risk.ts", "src/components/admin/CodRisk.tsx"] },
+  { id: "restock-forecast", name: "Dự báo nhập hàng", flag: "restockForecast", files: ["src/lib/forecast.ts", "src/server/restock.ts", "src/app/admin/nhap-hang", "src/app/api/restock"] },
 ] as const;

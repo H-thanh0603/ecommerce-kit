@@ -8,13 +8,15 @@ import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
 import { PayBadge, GhnButton, OrderTimeline } from "@/components/admin/OrderActions";
 import { IssueInvoiceButton } from "@/components/admin/IssueInvoiceButton";
 import { isEnabled } from "@/config/site";
+import type { CodRisk } from "@/lib/cod-risk";
+import { CodRiskDetail } from "@/components/admin/CodRisk";
 
 /**
  * Side panel chi tiết đơn (pattern Twenty CRM) — mở bằng URL ?order=<id>
  * trên /admin/don-hang; đóng = xóa param, giữ nguyên filter/page phía sau
  * (rule UI-011). Nội dung chi tiết dời từ card inline-expand sang đây.
  */
-export function OrderPanel({ order }: { order: Order }) {
+export function OrderPanel({ order, risk }: { order: Order; risk?: CodRisk }) {
   const router = useRouter();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -64,10 +66,26 @@ export function OrderPanel({ order }: { order: Order }) {
         <section className="mt-4 text-sm">
           <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Khách hàng</p>
           <p className="mt-1">{order.customer}</p>
-          <p className="text-muted">{order.email} · {order.phone}</p>
+          <p className="text-muted">
+            {order.email} ·{" "}
+            <a href={`tel:${order.phone.replace(/[^\d+]/g, "")}`} className="text-primary underline-offset-2 hover:underline">
+              {order.phone}
+            </a>
+            {" · "}
+            <a
+              href={`https://zalo.me/${order.phone.replace(/\D/g, "").replace(/^84/, "0")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline-offset-2 hover:underline"
+            >
+              Zalo
+            </a>
+          </p>
           <p className="text-muted">{order.address}</p>
           {order.note && <p className="mt-1 italic text-muted">Ghi chú: {order.note}</p>}
         </section>
+
+        {risk && <CodRiskDetail risk={risk} />}
 
         <section className="mt-4 text-sm">
           <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Sản phẩm</p>

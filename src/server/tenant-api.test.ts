@@ -89,13 +89,14 @@ describe("API route wrap tenant ALS (T5)", () => {
     }
   });
 
-  it("admin layout enterTenant TRƯỚC requireAdmin (đọc source)", async () => {
+  it("admin layout enterTenant TRƯỚC requireStaff (đọc source)", async () => {
     const fs = await import("node:fs");
     const src = fs.readFileSync("src/app/admin/layout.tsx", "utf8");
     expect(src).toContain("enterTenant(await resolveRequestTenant())");
-    // So sánh vị trí GỌI (không tính dòng import) — enterTenant phải chạy trước requireAdmin.
+    expect(src).toContain("await requireStaff()");
+    // So sánh vị trí GỌI (không tính dòng import) — enterTenant phải chạy trước requireStaff.
     expect(src.indexOf("enterTenant(await resolveRequestTenant())")).toBeLessThan(
-      src.indexOf("await requireAdmin()"),
+      src.indexOf("await requireStaff()"),
     );
   });
 

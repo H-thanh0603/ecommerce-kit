@@ -21,8 +21,8 @@ export function ProductGallery({ images, alts, name }: { images: string[]; alts?
   }, [emblaApi]);
 
   useEffect(() => {
+    // Không gọi onSelect() đồng bộ: embla khởi tạo ở snap 0 = state ban đầu; reInit tự đồng bộ lại.
     if (!emblaApi) return;
-    onSelect();
     emblaApi.on("select", onSelect);
     emblaApi.on("reInit", onSelect);
     return () => {

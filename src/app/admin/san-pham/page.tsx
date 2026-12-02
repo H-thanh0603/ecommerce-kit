@@ -1,4 +1,6 @@
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
+import { notFound } from "next/navigation";
+import { requireStaff } from "@/server/auth";
 import Link from "next/link";
 import { getProductById, listCategories, listProducts } from "@/server/commerce";
 import { money } from "@/lib/format";
@@ -13,6 +15,8 @@ export default async function AdminProducts({
   searchParams: Promise<{ q?: string; edit?: string; page?: string }>;
 }) {
   enterTenant(await resolveRequestTenant());
+  // Lớp 2 sau proxy: trang đọc DB trực tiếp → tự chặn nhân viên ngoài vai (marketing không xem PII đơn/khách).
+  if (!(await requireStaff("/admin/san-pham"))) notFound();
   const sp = await searchParams;
   const [result, categories] = await Promise.all([
     listProducts({

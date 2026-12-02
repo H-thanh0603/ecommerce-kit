@@ -6,6 +6,8 @@ import { isFeatureOn } from "@/server/settings";
 import { clientKey, rateLimit } from "@/server/rate-limit";
 import { withTenantHandler } from "@/server/request-tenant";
 import { publicError } from "@/server/errors";
+import { assessCheckoutCodRisk } from "@/server/cod-risk";
+import { isValidVnMobile, normalizeVnPhone } from "@/lib/cod-risk";
 
 const itemSchema = z.object({
   productId: z.string(),
@@ -34,6 +36,13 @@ const checkoutSchema = z.object({
   clientRequestId: z.string().min(8).max(64).optional(),
   items: z.array(itemSchema).min(1),
 });
+
+/** Shop chỉ bật COD thì không chặn — khách không còn đường thanh toán khác. */
+async function hasPrepaidMethod() {
+  const { getEffectiveSiteConfig } = await import("@/server/settings");
+  const { payments } = await getEffectiveSiteConfig();
+  return Object.entries(payments).some(([k, v]) => k !== "cod" && v.enabled);
+}
 
 async function getHandler(req: Request) {
   const session = await getSession();
@@ -68,9 +77,25 @@ async function postHandler(req: Request) {
     const dup = await prisma.order.findUnique({ where: { clientRequestId: rid }, include: { items: true } });
     if (dup) return NextResponse.json({ order: toOrder(dup), idempotent: true });
   }
+  // Lưu SĐT VN dạng chuẩn 0xxxxxxxxx — tra lịch sử khách (COD risk, CSKH) không lệch định dạng.
+  const phone = isValidVnMobile(parsed.data.phone) ? normalizeVnPhone(parsed.data.phone) : parsed.data.phone.trim();
+  // COD Risk Shield: đơn COD rủi ro cao phải trả trước. Không lộ lý do cho client (chống lách / dò lịch sử SĐT).
+  if (parsed.data.paymentMethod === "cod" && (await isFeatureOn("codRiskGuard")) && (await hasPrepaidMethod())) {
+    const risk = await assessCheckoutCodRisk({ ...parsed.data, phone, userId: session?.id });
+    if (risk.level === "high") {
+      return NextResponse.json(
+        {
+          code: "COD_PREPAY_REQUIRED",
+          message: "Đơn này cần thanh toán trước. Vui lòng chọn chuyển khoản / VietQR hoặc ví điện tử — đơn vẫn được giữ nguyên.",
+        },
+        { status: 409 },
+      );
+    }
+  }
   try {
     const order = await createOrder({
       ...parsed.data,
+      phone,
       userId: session?.id,
       ip: req.headers.get("x-forwarded-for")?.split(",")[0] || "127.0.0.1",
     });

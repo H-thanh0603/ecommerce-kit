@@ -17,7 +17,10 @@ npx prisma migrate dev --name <ten>   # đổi schema (public) — chạy migrat
 npm run migrate:all         # migrate mọi schema: public + platform + mọi tenant active
 npm run tenant:create <slug> <ten> <host1,host2>   # shop mới: row + CREATE SCHEMA + migrate + seed
 npm run platform:admin <email> <password≥8>        # super-admin cho /platform
+set -a; . ./.env; set +a; npm run bench            # benchmark COD risk + dự báo nhập (schema tạm 30k đơn, tự xoá)
 ```
+
+Nhật ký đợt nâng cấp gần nhất + số đo + còn tồn: `docs/PROGRESS.md`.
 
 ## Kiến trúc
 
@@ -32,7 +35,10 @@ npm run platform:admin <email> <password≥8>        # super-admin cho /platform
   - `src/server/order.ts` — đơn/checkout (transaction trừ tồn SKU + kho, coupon, ship, điểm)
   - `src/server/commerce.ts` — facade re-export, không viết logic mới ở đây
 - Module phụ mỗi cái 1 file `src/server/<ten>.ts`: `payments`, `vnpay`, `momo`, `shipping` (GHN),
-  `membership`, `warehouse`, `invoice`, `booking`, `excel`, `mail`, `settings`, `storage`, `auth`.
+  `membership`, `warehouse`, `invoice`, `booking`, `excel`, `mail`, `settings`, `storage`, `auth`,
+  `cod-risk` (chống bom hàng — thuật toán pure ở `src/lib/cod-risk.ts`), `restock` (dự báo nhập — pure ở `src/lib/forecast.ts`).
+- Thuật toán thuần (không Prisma) đặt ở `src/lib/<ten>.ts` để UI client import được + test không cần DB;
+  phần đọc DB ở `src/server/<ten>.ts`.
 - Thanh toán mới = thêm `PaymentProvider` vào `src/server/payments.ts` (xem `momo.ts` làm mẫu:
   `buildXxxPayUrl` + `verifyXxx` + `handleXxxIpn` pure + route `ipn`/`return` + test).
 - Type dùng chung client-an-toàn đặt ở `src/config/site.ts` (`EffectiveSite`) và `src/types/`.
@@ -42,12 +48,23 @@ npm run platform:admin <email> <password≥8>        # super-admin cho /platform
   truy cập qua `src/server/platform-db.ts`. Module `platform` KHÔNG nằm trong 4 file lõi —
   không viết logic commerce ở đó, cũng không đưa tenant/platform vào `commerce.ts`.
 
+## Phân quyền admin
+
+- Server page `/admin/<x>` đọc DB trực tiếp → dòng sau `enterTenant(...)` phải là
+  `if (!(await requireStaff("/admin/<x>"))) notFound();` (test `admin-area-guard.test.ts` đọc source bắt thiếu).
+  Proxy cũng chặn nhân viên ngoài vai theo `canAccessAdminArea`. Trang mới cho nhân viên → thêm vào `ROLE_PATHS`.
+
 ## Quy tắc test
 
 - Test DB phải tự dọn (email/code duy nhất theo timestamp, xóa sau test) và nạp lại tồn
   (`restock()` trong `commerce-order.test.ts`) vì DB Postgres (ek) dùng chung.
   Vitest chạy các file song song → mỗi file test checkout dùng 1 SP riêng
-  (p1: commerce-order, p2: giftcard) để không giành tồn nhau.
+  (p1: commerce-order, p2: giftcard, p10: cod-risk-guard) để không giành tồn nhau.
+- Nhiều test dùng chung SĐT `0900000000` → test liên quan lịch sử SĐT (COD risk) phải sinh SĐT riêng theo timestamp.
+- Test bắt hit webhook / mail phải lọc theo payload của chính test (file khác tạo đơn song song cũng bắn event).
+- Đọc ngày giờ bằng raw SQL: so với `${date.toISOString()}::timestamp` và đọc `EXTRACT(EPOCH ...)` — DB dev đặt
+  TimeZone `Asia/Ho_Chi_Minh`, bind `Date` trực tiếp lệch 7 giờ (xem `restock.ts` + test biên cửa sổ).
+- Session JWT tự ký (debug/curl) phải có `tenantSlug` (`"public"` cho shop gốc) — thiếu là `getSession()` trả null.
 - Logic tiền/tồn/webhook bắt buộc có test: coupon, guard hết hàng, IPN (dùng store giả),
   VAT, gift card, returns.
 - E2E (`e2e/`) chạy trên production build + Chrome hệ thống (`channel: "chrome"`),

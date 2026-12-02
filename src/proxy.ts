@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { readSessionToken, SESSION_COOKIE } from "@/server/session";
 import { PLATFORM_COOKIE, readPlatformSession } from "@/server/platform-auth";
-import { isStaffRole } from "@/lib/admin-permissions";
+import { canAccessAdminArea, isStaffRole, staffLanding } from "@/lib/admin-permissions";
 
 function securityHeaders(res: NextResponse) {
   res.headers.set("X-Content-Type-Options", "nosniff");
@@ -74,6 +74,13 @@ export async function proxy(req: NextRequest) {
       url.searchParams.set("next", req.nextUrl.pathname);
       const res = NextResponse.redirect(url);
       return securityHeaders(res);
+    }
+    // Nhân viên chỉ vào trang thuộc vai mình — server page đọc DB trực tiếp, không qua API đã chặn.
+    if (isStaffRole(session.role) && !canAccessAdminArea(session.role, req.nextUrl.pathname)) {
+      const url = req.nextUrl.clone();
+      url.pathname = staffLanding(session.role);
+      url.search = "";
+      return securityHeaders(NextResponse.redirect(url));
     }
   }
   return securityHeaders(NextResponse.next());

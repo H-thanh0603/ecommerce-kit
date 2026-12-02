@@ -26,7 +26,6 @@ export default function AdminReturns() {
       const r = await fetch(`/api/returns?status=${filter}`).then((x) => x.json());
       setRows(r.returns || []);
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter]);
 
   async function act(id: string, approve: boolean) {

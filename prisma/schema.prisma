@@ -282,6 +282,10 @@ model Order {
 
   @@unique([clientRequestId])
   @@index([email])
+  /// COD Risk: tra lịch sử khách theo SĐT (đã chuẩn hoá 0xxxxxxxxx ở checkout).
+  @@index([phone])
+  /// COD Risk: tỉ lệ bom nền của shop (COD + trạng thái + cửa sổ thời gian).
+  @@index([paymentMethod, status, createdAt])
   @@index([status, createdAt])
   @@index([userId])
 }

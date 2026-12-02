@@ -6,6 +6,12 @@ import Link from "next/link";
 import { listOrders, shopStats } from "@/server/commerce";
 import { money } from "@/lib/format";
 import { RevenueChart, TopProductsChart } from "@/components/admin/AdminCharts";
+import { CodRiskBadge } from "@/components/admin/CodRisk";
+import { codConfirmQueue } from "@/server/cod-risk";
+import { restockPlans } from "@/server/restock";
+import { LOW_STOCK_THRESHOLD } from "@/server/shop-stats";
+import { RESTOCK_LABELS } from "@/lib/forecast";
+import { isFeatureOn } from "@/server/settings";
 
 const statusLabel: Record<string, string> = {
   pending: "Chờ xác nhận",
@@ -27,7 +33,17 @@ export default async function AdminHome({
   const sp = (await searchParams) ?? {};
   const rangeDays = sp.days === "30" ? 30 : sp.days === "90" ? 90 : 7;
   // Dashboard chỉ hiển thị 8 đơn mới — không kéo toàn bộ bảng Order.
-  const [stats, orders] = await Promise.all([shopStats(rangeDays), listOrders(undefined, { pageSize: 8 })]);
+  const [stats, orders, riskOn, forecastOn] = await Promise.all([
+    shopStats(rangeDays),
+    listOrders(undefined, { pageSize: 8 }),
+    isFeatureOn("codRisk"),
+    isFeatureOn("restockForecast"),
+  ]);
+  const [codQueue, restock] = await Promise.all([
+    riskOn ? codConfirmQueue(6) : null,
+    forecastOn ? restockPlans() : null,
+  ]);
+  const restockTop = restock ? restock.rows.filter((r) => r.suggestQty > 0).slice(0, 8) : [];
   const pending = stats.byStatus.find((s) => s.status === "pending")?.count ?? 0;
   const tasks = [
     {
@@ -42,12 +58,19 @@ export default async function AdminHome({
       hint: "Chờ xác nhận, đã xác nhận, đang giao",
       href: "/admin/don-hang",
     },
-    {
-      label: "Tồn thấp",
-      value: String(stats.lowStock),
-      hint: "Sản phẩm đang bán còn dưới 15",
-      href: "#can-nhap",
-    },
+    restock
+      ? {
+          label: "Cần nhập hàng",
+          value: String(restock.summary.needAction),
+          hint: `${restock.summary.out} hết · ${restock.summary.urgent} sắp hết trong 7 ngày`,
+          href: "/admin/nhap-hang",
+        }
+      : {
+          label: "Tồn thấp",
+          value: String(stats.lowStock),
+          hint: `Sản phẩm đang bán còn ≤ ${LOW_STOCK_THRESHOLD}`,
+          href: "#can-nhap",
+        },
     {
       label: "Hộp thư",
       value: String(stats.leadCount),
@@ -89,6 +112,45 @@ export default async function AdminHome({
           </Link>
         ))}
       </div>
+
+      {codQueue && (
+        <section className="mt-8 rounded-2xl border border-line bg-white p-5" aria-labelledby="cod-queue">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 id="cod-queue" className="font-medium">Gọi xác nhận trước khi giao (COD)</h2>
+              <p className="text-xs text-muted">
+                {codQueue.flagged > 0
+                  ? `${codQueue.flagged}/${codQueue.scanned} đơn COD đang mở có dấu hiệu bom hàng · tổn thất kỳ vọng ${money(codQueue.expectedLoss)}`
+                  : `${codQueue.scanned} đơn COD đang mở — không đơn nào có dấu hiệu bất thường`}
+              </p>
+            </div>
+            <Link href="/admin/don-hang?status=pending" className="text-sm text-primary underline">
+              Mở danh sách
+            </Link>
+          </div>
+          {codQueue.items.length > 0 && (
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {codQueue.items.map((o) => (
+                <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <Link href={`/admin/don-hang?order=${o.id}`} className="min-w-0 hover:underline">
+                    <span className="font-medium">{o.code}</span> · {o.customer}
+                    <span className="block truncate text-xs text-muted">
+                      {o.risk.reasons.find((r) => r.weight > 0)?.label ?? o.risk.action}
+                    </span>
+                  </Link>
+                  <span className="flex items-center gap-3">
+                    <span className="tabular-nums text-muted">{money(o.total)}</span>
+                    <CodRiskBadge risk={o.risk} />
+                    <a href={`tel:${o.phone.replace(/[^\d+]/g, "")}`} className="rounded-full border border-line px-3 py-1 text-xs hover:border-primary">
+                      Gọi
+                    </a>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <h2 className="mt-10 font-medium">Doanh thu</h2>
       <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -174,8 +236,30 @@ export default async function AdminHome({
             ))}
           </ul>
         )}
-        <h3 className="mt-4 text-sm text-muted">Cần nhập hàng</h3>
-        {stats.lowProducts.length === 0 ? (
+        <h3 className="mt-4 text-sm text-muted">
+          Cần nhập hàng{" "}
+          {restock && (
+            <Link href="/admin/nhap-hang" className="text-primary underline">
+              Xem dự báo
+            </Link>
+          )}
+        </h3>
+        {restock ? (
+          restockTop.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">Tồn kho đủ bán qua thời gian chờ hàng về.</p>
+          ) : (
+            <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+              {restockTop.map((p) => (
+                <li key={p.id} className="flex justify-between gap-2 rounded-xl bg-canvas px-3 py-2">
+                  <Link href={`/admin/san-pham?edit=${p.id}`} className="min-w-0 truncate">{p.name}</Link>
+                  <span className="shrink-0 text-accent tabular-nums">
+                    {RESTOCK_LABELS[p.status]} · +{p.suggestQty}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : stats.lowProducts.length === 0 ? (
           <p className="mt-3 text-sm text-muted">Không có sản phẩm nào dưới ngưỡng.</p>
         ) : (
           <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">

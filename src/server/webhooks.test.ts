@@ -46,17 +46,21 @@ describe("webhooks đi", () => {
     const url = `http://127.0.0.1:${port}/hook`;
     const wh = await upsertWebhook({ url, events: "order.created" });
     try {
+      // Chỉ đếm hit mang payload của test này — file test khác chạy song song tạo đơn thật cũng bắn order.created.
+      const mine = () => hits.filter((h) => h.body.includes(tag));
+      const tag = `ATL-${Date.now()}`;
       hits = [];
-      await dispatchWebhooks("order.created", { code: "ATL-1" });
-      expect(hits.length).toBe(1);
-      expect(hits[0].event).toBe("order.created");
-      const expectSig = createHmac("sha256", wh.secret).update(`${hits[0].timestamp}.${hits[0].body}`).digest("hex");
-      expect(hits[0].signature).toBe(expectSig);
-      expect(signWebhook(wh.secret, hits[0].timestamp, hits[0].body)).toBe(expectSig);
+      await dispatchWebhooks("order.created", { code: tag });
+      expect(mine().length).toBe(1);
+      const hit = mine()[0];
+      expect(hit.event).toBe("order.created");
+      const expectSig = createHmac("sha256", wh.secret).update(`${hit.timestamp}.${hit.body}`).digest("hex");
+      expect(hit.signature).toBe(expectSig);
+      expect(signWebhook(wh.secret, hit.timestamp, hit.body)).toBe(expectSig);
 
       hits = [];
-      await dispatchWebhooks("order.paid", { code: "ATL-1" });
-      expect(hits.length).toBe(0);
+      await dispatchWebhooks("order.paid", { code: tag });
+      expect(mine().length).toBe(0);
 
       // upsert 2 lần cùng URL → cập nhật, không tạo row trùng (đẩy event 2 lần)
       const again = await upsertWebhook({ url, events: "order.created,order.status" });

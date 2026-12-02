@@ -312,7 +312,7 @@ export async function createOrder(input: CheckoutInput) {
     };
   });
 
-  const { subtotal, coupon, ship, off, pointsDiscount, pointsToUse, gift, giftAmount, bundle, bundleDiscount, total } =
+  const { subtotal, coupon, ship, off, pointsToUse, gift, giftAmount, bundle, bundleDiscount, total } =
     await quoteOrder({
       lines: lines.map((l) => ({
         productId: l.product.id,

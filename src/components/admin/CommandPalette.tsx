@@ -21,12 +21,17 @@ const KIND_LABEL: Record<Hit["kind"], string> = {
   customer: "Khách hàng",
 };
 
+const NO_HITS: Hit[] = [];
+
 export function CommandPalette({ role }: { role: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [searching, setSearching] = useState(false);
+  // Kết quả gắn với term đã tìm — hits/searching suy ra lúc render, không setState đồng bộ trong effect.
+  const [result, setResult] = useState<{ term: string; hits: Hit[] }>({ term: "", hits: [] });
+  const term = q.trim();
+  const hits = term.length >= 2 && result.term === term ? result.hits : NO_HITS;
+  const searching = term.length >= 2 && result.term !== term;
 
   const enabled = isEnabled("commandPalette");
 
@@ -56,7 +61,6 @@ export function CommandPalette({ role }: { role: string }) {
     (href: string) => {
       setOpen(false);
       setQ("");
-      setHits([]);
       router.push(href);
     },
     [router],
@@ -79,31 +83,22 @@ export function CommandPalette({ role }: { role: string }) {
 
   // Debounce search — ≥2 ký tự mới gọi API (BE-007 đã rate-limit phía server).
   useEffect(() => {
-    if (!enabled || !open) return;
-    const term = q.trim();
-    if (term.length < 2) {
-      setHits([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
+    if (!enabled || !open || term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
         const res = await fetch(`/api/admin/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
         const data = (await res.json()) as { ok?: boolean; hits?: Hit[] };
-        setHits(res.ok && data.ok ? (data.hits ?? []) : []);
+        setResult({ term, hits: res.ok && data.ok ? (data.hits ?? []) : [] });
       } catch {
-        if (!ctrl.signal.aborted) setHits([]);
-      } finally {
-        if (!ctrl.signal.aborted) setSearching(false);
+        if (!ctrl.signal.aborted) setResult({ term, hits: [] });
       }
     }, 250);
     return () => {
       ctrl.abort();
       clearTimeout(t);
     };
-  }, [enabled, open, q]);
+  }, [enabled, open, term]);
 
   if (!enabled) return null;
 
@@ -124,6 +119,9 @@ export function CommandPalette({ role }: { role: string }) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tìm nhanh admin"
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/35 p-4 pt-[12vh] backdrop-blur-[2px] print:hidden"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setOpen(false);

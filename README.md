@@ -11,6 +11,9 @@ npm run tenant:create shopa "Shop A" shopa.localhost  # hoặc: shop mới trong
 
 Triển khai production: xem `DEPLOY.md` (Docker 1 lệnh, chuyển Postgres, checklist).
 
+- **Chống bom hàng COD**: chấm xác suất khách từ chối nhận cho từng đơn COD (lịch sử SĐT, đầu số, địa chỉ, đặt dồn…),
+  mọi điểm có lý do; hàng đợi "gọi xác nhận" xếp theo tổn thất kỳ vọng; tuỳ chọn bắt trả trước với đơn rủi ro cao
+- **Dự báo nhập hàng**: Croston–SBA cho hàng bán lác đác, tồn an toàn 95%, lượng đề xuất + CSV gửi nhà cung cấp, cảnh báo vốn đọng
 - Storefront: catalog, giỏ, checkout, tài khoản, journal, chatbot AI
 - Admin: sản phẩm, đơn, cài đặt, AI Agent
 - Dữ liệu: Prisma + PostgreSQL
@@ -77,6 +80,8 @@ Sản phẩm mẫu nằm ở `src/data/catalog.ts` (dùng khi seed). Sau seed, C
 | VNPay | `src/server/vnpay.ts` + `payments.vnpay.enabled` |
 | GHN | `src/server/shipping.ts` + `features.ghn` |
 | Hóa đơn / membership / so sánh / kg / lịch / kho / Excel | flag trong `site.features` |
+| Chống bom hàng COD | `src/lib/cod-risk.ts` + `src/server/cod-risk.ts`, flag `codRisk` / `codRiskGuard` |
+| Dự báo nhập hàng | `src/lib/forecast.ts` + `src/server/restock.ts`, flag `restockForecast` |
 | Module mới | flag trong `site.ts` + đăng ký `src/lib/modules.ts` |
 
 Xem `HUONG-DAN.md`.

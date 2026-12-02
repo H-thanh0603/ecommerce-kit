@@ -1,4 +1,6 @@
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
+import { notFound } from "next/navigation";
+import { requireStaff } from "@/server/auth";
 import Link from "next/link";
 import { countOrders, getOrderById, listOrders } from "@/server/commerce";
 import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
@@ -6,6 +8,9 @@ import { money } from "@/lib/format";
 import { OrderCheck, OrderSelection } from "@/components/admin/OrderSelection";
 import { SavedViews } from "@/components/admin/SavedViews";
 import { OrderPanel } from "@/components/admin/OrderPanel";
+import { CodRiskBadge } from "@/components/admin/CodRisk";
+import { assessCodRiskForOrders } from "@/server/cod-risk";
+import { isFeatureOn } from "@/server/settings";
 
 const statuses = [
   { value: "", label: "Tất cả" },
@@ -22,17 +27,27 @@ export default async function AdminOrders({
   searchParams: Promise<{ status?: string; q?: string; page?: string; order?: string }>;
 }) {
   enterTenant(await resolveRequestTenant());
+  // Lớp 2 sau proxy: trang đọc DB trực tiếp → tự chặn nhân viên ngoài vai (marketing không xem PII đơn/khách).
+  if (!(await requireStaff("/admin/don-hang"))) notFound();
   const sp = await searchParams;
   // Phân trang DB-side (skip/take) — không kéo toàn bộ bảng Order về rồi slice trong RAM.
   const pageSize = 20;
   const page = Math.max(1, Number(sp.page || 1) || 1);
   const filter = { status: sp.status || undefined, q: sp.q || undefined };
-  const [orders, total] = await Promise.all([
+  const [orders, total, riskOn] = await Promise.all([
     listOrders(filter, { page, pageSize }),
     countOrders(filter),
+    isFeatureOn("codRisk"),
   ]);
   // Side panel: detail fetch theo ?order=<id> — list phía sau giữ nguyên filter (UI-011).
   const panelOrder = sp.order ? await getOrderById(sp.order) : null;
+  // Rủi ro COD chỉ chấm cho đơn chưa kết thúc (còn quyết định được giao hay không) — batch, không N+1.
+  const risks = riskOn
+    ? await assessCodRiskForOrders([
+        ...orders.filter((o) => o.status === "pending" || o.status === "confirmed").map((o) => o.id),
+        ...(panelOrder ? [panelOrder.id] : []),
+      ])
+    : {};
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const baseParams = new URLSearchParams();
   if (sp.status) baseParams.set("status", sp.status);
@@ -75,7 +90,10 @@ export default async function AdminOrders({
         {orders.map((o) => (
           <article key={o.id} className="rounded-2xl border border-line bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium"><OrderCheck id={o.id} />{o.code}</p>
+              <p className="flex flex-wrap items-center gap-2 font-medium">
+                <span><OrderCheck id={o.id} />{o.code}</span>
+                {risks[o.id] && risks[o.id].level !== "low" && <CodRiskBadge risk={risks[o.id]} />}
+              </p>
               <OrderStatusForm id={o.id} status={o.status} />
             </div>
             <p className="mt-1 text-sm text-muted">
@@ -105,7 +123,7 @@ export default async function AdminOrders({
           ))}
         </div>
       )}
-      {panelOrder && <OrderPanel order={panelOrder} />}
+      {panelOrder && <OrderPanel order={panelOrder} risk={risks[panelOrder.id]} />}
     </div>
   );
 }

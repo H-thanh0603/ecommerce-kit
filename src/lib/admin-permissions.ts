@@ -24,6 +24,7 @@ const ROLE_PATHS: Record<StaffRole, string[]> = {
     "/admin/san-pham",
     "/admin/danh-muc",
     "/admin/kho",
+    "/admin/nhap-hang",
     "/admin/hoa-don",
   ],
   cskh: [

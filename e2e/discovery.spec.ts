@@ -15,12 +15,15 @@ test("loc gia chi hien san pham trong khoang", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Xoá lọc" })).toBeVisible();
 });
 
-/** Gợi ý tìm kiếm: gõ ≥2 ký tự → dropdown có SP khớp. */
+/** Gợi ý tìm kiếm: mở dialog (nút header) → gõ ≥2 ký tự → danh sách có SP khớp. */
 test("goi y tim kiem hien dropdown", async ({ page }) => {
   await page.goto("/");
-  const input = page.locator("#d-search");
-  await input.fill("gốm");
-  const box = page.getByRole("listbox");
+  const trigger = page.getByRole("button", { name: "Tìm kiếm nhanh (/)" });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Tìm kiếm sản phẩm" });
+  await dialog.getByPlaceholder(/Tìm sản phẩm/).fill("gốm");
+  const box = dialog.getByRole("listbox");
   await expect(box.getByText("Bộ chén gốm 4 cái")).toBeVisible({ timeout: 10_000 });
   await expect(box.getByText(/Xem tất cả kết quả/)).toBeVisible();
 });

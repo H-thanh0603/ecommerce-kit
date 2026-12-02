@@ -34,6 +34,7 @@ export const adminNavGroups: { title: string; items: AdminNavItem[] }[] = [
     title: "Kho",
     items: [
       { href: "/admin/dat-lich", label: "Đặt lịch", flag: "booking" },
+      { href: "/admin/nhap-hang", label: "Dự báo nhập", flag: "restockForecast" },
       { href: "/admin/kho", label: "Kho", flag: "multiWarehouse" },
       { href: "/admin/hoa-don", label: "Hóa đơn", flag: "invoices" },
     ],

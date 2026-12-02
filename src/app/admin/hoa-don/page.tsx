@@ -1,10 +1,14 @@
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
+import { notFound } from "next/navigation";
+import { requireStaff } from "@/server/auth";
 import Link from "next/link";
 import { listInvoices } from "@/server/invoice";
 import { btnGhost } from "@/components/admin/buttons";
 
 export default async function AdminInvoices() {
   enterTenant(await resolveRequestTenant());
+  // Lớp 2 sau proxy: trang đọc DB trực tiếp → tự chặn nhân viên ngoài vai (marketing không xem PII đơn/khách).
+  if (!(await requireStaff("/admin/hoa-don"))) notFound();
   const invoices = await listInvoices();
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">

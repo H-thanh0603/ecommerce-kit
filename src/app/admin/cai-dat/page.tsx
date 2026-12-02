@@ -42,6 +42,11 @@ const FEATURE_LABELS: Record<string, string> = {
   multiWarehouse: "Nhiều kho",
   ghn: "Giao hàng GHN",
   mfa: "Mã xác thực admin",
+  commandPalette: "Bảng lệnh ⌘K",
+  savedViews: "Bộ lọc lưu sẵn",
+  codRisk: "Chấm rủi ro bom hàng COD",
+  codRiskGuard: "Bắt trả trước khi đơn COD rủi ro cao",
+  restockForecast: "Dự báo nhập hàng",
 };
 
 const BRAND_FIELDS = [

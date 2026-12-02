@@ -28,6 +28,7 @@ export default function CheckoutPage() {
   const [gift, setGift] = useState("");
   const [bundleId, setBundleId] = useState("");
   const [error, setError] = useState("");
+  const [codBlocked, setCodBlocked] = useState(false);
   const [pending, setPending] = useState(false);
   const [innerCity, setInnerCity] = useState(false);
   const [usePoints, setUsePoints] = useState(false);
@@ -164,6 +165,13 @@ export default function CheckoutPage() {
         }),
       });
       const data = await res.json();
+      if (res.status === 409 && data.code === "COD_PREPAY_REQUIRED") {
+        // Server yêu cầu trả trước: ẩn COD, tự chọn phương thức trả trước đầu tiên để khách bấm lại 1 lần.
+        const prepaid = methods.find((m) => m.key !== "cod");
+        setCodBlocked(true);
+        if (prepaid) setMethod(prepaid.key);
+        return setError(data.message);
+      }
       if (!res.ok) return setError(data.message || "Không đặt được hàng");
       trackEvent(AnalyticsEvents.Purchase, {
         orderNumber: data.order?.number,
@@ -257,7 +265,7 @@ export default function CheckoutPage() {
           <section className="rounded-2xl border border-line bg-white p-5">
             <h2 className="font-medium">Phương thức thanh toán</h2>
             <div className="mt-4 space-y-2">
-              {methods.map((m) => (
+              {methods.filter((m) => !(codBlocked && m.key === "cod")).map((m) => (
                 <label key={m.key} className="flex items-center gap-3 rounded-xl border border-line px-3 py-3 text-sm">
                   <input
                     type="radio"

@@ -18,7 +18,8 @@
     "smoke": "bash scripts/smoke.sh",
     "tenant:create": "tsx scripts/create-tenant.ts",
     "migrate:all": "tsx scripts/migrate-all-schemas.ts",
-    "platform:admin": "tsx scripts/create-platform-admin.ts"
+    "platform:admin": "tsx scripts/create-platform-admin.ts",
+    "bench": "tsx scripts/bench-intelligence.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -33,7 +34,7 @@
     "jose": "^6.2.12",
     "lucide-react": "^1.78.0",
     "motion": "^14.14.0",
-    "next": "16.3.8",
+    "next": "16.4.6",
     "nodemailer": "^10.0.10",
     "ogl": "^1.0.11",
     "openai": "^7.20.0",
@@ -53,7 +54,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.4.6",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",

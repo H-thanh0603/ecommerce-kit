@@ -18,12 +18,10 @@ export function NumberTicker({
   const inView = useInView(ref, { once: true, amount: 0.5 });
   const reduce = useReducedMotion();
   const [display, setDisplay] = useState(value);
+  const animate = inView && !reduce && value > 0;
 
   useEffect(() => {
-    if (!inView || reduce || value <= 0) {
-      setDisplay(value);
-      return;
-    }
+    if (!animate) return;
     let raf = 0;
     const duration = 700;
     const start = performance.now();
@@ -37,12 +35,14 @@ export function NumberTicker({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [inView, reduce, value]);
+  }, [animate, value]);
 
+  // Không animate (reduced-motion / chưa vào khung nhìn / 0) → hiện thẳng giá trị thật.
+  const shown = animate ? display : value;
   const formatted =
     decimals > 0
-      ? display.toFixed(decimals)
-      : Math.round(display).toLocaleString(locale);
+      ? shown.toFixed(decimals)
+      : Math.round(shown).toLocaleString(locale);
 
   return (
     <span ref={ref} className="tabular">

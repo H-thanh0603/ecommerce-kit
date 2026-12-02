@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Clock, Search, Tag, X } from "lucide-react";
@@ -32,6 +32,8 @@ function saveRecent(term: string) {
   }
 }
 
+const NO_SUGS: SugItem[] = [];
+
 export function SearchDialog({
   open,
   onOpenChange,
@@ -43,13 +45,13 @@ export function SearchDialog({
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [sugs, setSugs] = useState<SugItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [recent, setRecent] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (open) setRecent(loadRecent());
-  }, [open]);
+  // Gợi ý gắn với term đã tìm — sugs/loading suy ra lúc render, không setState đồng bộ trong effect.
+  const [result, setResult] = useState<{ term: string; items: SugItem[] }>({ term: "", items: [] });
+  const term = q.trim();
+  const sugs = term.length >= 2 && result.term === term ? result.items : NO_SUGS;
+  const loading = term.length >= 2 && result.term !== term;
+  // localStorage chỉ đọc khi dialog mở (client) — open=false lúc SSR nên không lệch hydrate.
+  const recent = useMemo(() => (open ? loadRecent() : []), [open]);
 
   // Phím tắt `/` mở tìm kiếm nhanh (không cướp phím khi đang gõ trong input/textarea)
   useEffect(() => {
@@ -71,33 +73,22 @@ export function SearchDialog({
   }, [open, onOpenChange]);
 
   useEffect(() => {
-    if (!open) return;
-    const term = q.trim();
-    if (term.length < 2) {
-      setSugs([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (!open || term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
         const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
-        if (res.ok) {
-          const data = await res.json();
-          setSugs(data.items || []);
-        }
+        const data = res.ok ? await res.json() : null;
+        setResult({ term, items: data?.items || [] });
       } catch {
-        if (!ctrl.signal.aborted) setSugs([]);
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
+        if (!ctrl.signal.aborted) setResult({ term, items: [] });
       }
     }, 220);
     return () => {
       ctrl.abort();
       clearTimeout(t);
     };
-  }, [open, q]);
+  }, [open, term]);
 
   const goSearch = useCallback(
     (term: string) => {
@@ -123,6 +114,9 @@ export function SearchDialog({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tìm kiếm sản phẩm"
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 pt-[10vh] backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onOpenChange(false);

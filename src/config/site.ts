@@ -83,6 +83,12 @@ export const siteConfig = {
     commandPalette: true,
     /** Pattern Twenty CRM: lưu bộ lọc URL thành view đặt tên (per-user). */
     savedViews: true,
+    /** COD Risk Shield: chấm xác suất bom hàng cho đơn COD + hàng đợi gọi xác nhận (admin). */
+    codRisk: true,
+    /** Chặn COD cho đơn rủi ro cao lúc checkout — khách phải chọn VietQR/chuyển khoản. Default OFF. */
+    codRiskGuard: false,
+    /** Dự báo nhập hàng (Croston–SBA + tồn an toàn) thay ngưỡng tồn cố định. */
+    restockForecast: true,
   },
 
   membership: {

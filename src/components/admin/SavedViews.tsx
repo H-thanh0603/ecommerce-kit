@@ -41,8 +41,16 @@ export function SavedViews({ path, params }: { path: string; params: Record<stri
   }, [path]);
 
   useEffect(() => {
-    if (isEnabled("savedViews")) void load();
-  }, [load]);
+    if (!isEnabled("savedViews")) return;
+    const ctrl = new AbortController();
+    fetch(`/api/admin/views?path=${encodeURIComponent(path)}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        const data = (await res.json()) as { ok?: boolean; views?: View[] };
+        if (res.ok && data.ok) setViews(data.views ?? []);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [path]);
 
   if (!isEnabled("savedViews")) return null;
 
