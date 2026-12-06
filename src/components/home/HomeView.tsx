@@ -74,6 +74,8 @@ export function HomeView({
         home={home}
         stats={stats}
         categories={categories}
+        copy={copy}
+        currency={currency}
       />
 
       {/* ── Marquee cam kết ──────────────────────────────── */}

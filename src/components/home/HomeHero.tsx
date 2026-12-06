@@ -15,7 +15,8 @@ import {
 import { SmartImage } from "@/components/ui/SmartImage";
 import { NumberTicker } from "@/components/ui/NumberTicker";
 import { IconChevron, IconStar, IconTruck } from "@/components/icons";
-import { money } from "@/lib/format";
+import { money, type MoneyLocale } from "@/lib/format";
+import type { PresetCopy } from "@/presets/types";
 import type { Category } from "@/types";
 import type { HomeStats } from "@/components/home/HomeView";
 
@@ -133,17 +134,23 @@ export function HomeHero({
   home,
   stats,
   categories,
+  copy,
+  currency,
 }: {
   brand: EffectiveBrand;
   shipping: EffectiveShipping;
   home: EffectiveHome;
   stats?: HomeStats;
   categories: Category[];
+  copy?: PresetCopy;
+  currency?: MoneyLocale;
 }) {
   const [devPreset, setDevPreset] = useState<HeroPreset | null>(null);
   const preset = devPreset ?? home.heroPreset ?? "openhero";
   const heroImg = home.image || defaultHome.image;
   const heroAlt = home.imageAlt || brand.name;
+  const primaryCta = copy?.primaryCta ?? { label: "Xem sản phẩm", href: "/san-pham" };
+  const secondaryCta = copy?.secondaryCta ?? { label: "Tư vấn mua sắm", href: "/lien-he" };
   const sealText =
     [...brand.tagline.split(".").map((s) => s.trim()).filter(Boolean), brand.name]
       .join(" · ")
@@ -182,17 +189,17 @@ export function HomeHero({
             <p className="mt-5 max-w-lg text-base leading-relaxed text-muted">{brand.description}</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                href="/san-pham"
+                href={primaryCta.href}
                 className="group inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-sm font-medium text-white shadow-[0_14px_34px_-10px_rgba(15,61,46,0.55)] transition hover:-translate-y-0.5"
               >
-                Khám phá bộ sưu tập
+                {primaryCta.label}
                 <IconChevron className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
-                href="/lien-he"
+                href={secondaryCta.href}
                 className="rounded-full border border-line bg-white/80 px-7 py-3.5 text-sm backdrop-blur-sm transition-colors hover:border-primary hover:text-primary"
               >
-                Tư vấn mua sắm
+                {secondaryCta.label}
               </Link>
             </div>
             <HeroStatsRow stats={stats} />
@@ -217,7 +224,7 @@ export function HomeHero({
               <div className="flex items-center justify-between px-3 py-3 text-xs">
                 <span className="flex items-center gap-2 font-medium text-primary">
                   <IconTruck className="h-4 w-4 text-accent" />
-                  Freeship từ {money(shipping.freeFrom)}
+                  Freeship từ {money(shipping.freeFrom, currency)}
                 </span>
                 <span className="text-muted">{shipping.estimatedDays}</span>
               </div>
@@ -249,17 +256,17 @@ export function HomeHero({
             </div>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                href="/san-pham"
+                href={primaryCta.href}
                 className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-white"
               >
-                Xem sản phẩm
+                {primaryCta.label}
                 <IconChevron className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
-                href="/combo"
+                href={secondaryCta.href}
                 className="rounded-full border border-line bg-canvas px-6 py-3 text-sm hover:border-primary hover:text-primary"
               >
-                Combo tiết kiệm
+                {secondaryCta.label}
               </Link>
             </div>
           </div>
@@ -275,7 +282,7 @@ export function HomeHero({
             <div className="absolute inset-x-4 bottom-4 rounded-2xl bg-white/95 px-4 py-3 shadow-lg backdrop-blur-sm">
               <p className="flex items-center gap-2 text-sm font-medium text-primary">
                 <IconTruck className="h-4 w-4 text-accent" />
-                Freeship đơn từ {money(shipping.freeFrom)} · {shipping.estimatedDays}
+                Freeship đơn từ {money(shipping.freeFrom, currency)} · {shipping.estimatedDays}
               </p>
             </div>
           </div>
@@ -340,17 +347,17 @@ export function HomeHero({
             <p className="mt-5 max-w-md text-base leading-relaxed text-white/80">{brand.description}</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                href="/san-pham"
+                href={primaryCta.href}
                 className="group inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-medium text-primary shadow-xl transition hover:bg-canvas"
               >
-                Xem sản phẩm
+                {primaryCta.label}
                 <IconChevron className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
-                href="/lien-he"
+                href={secondaryCta.href}
                 className="rounded-full border border-white/30 bg-white/10 px-7 py-3.5 text-sm text-white backdrop-blur-sm transition hover:bg-white/20"
               >
-                Tư vấn mua sắm
+                {secondaryCta.label}
               </Link>
             </div>
             <HeroStatsRow stats={stats} dark />
@@ -398,17 +405,17 @@ export function HomeHero({
           <p className="mt-5 max-w-md text-base leading-relaxed text-muted">{brand.description}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
-              href="/san-pham"
+              href={primaryCta.href}
               className="group inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-sm font-medium text-white shadow-[0_10px_30px_-10px_rgba(15,61,46,0.5)] transition-shadow hover:shadow-[0_14px_36px_-10px_rgba(15,61,46,0.6)]"
             >
-              Xem sản phẩm
+              {primaryCta.label}
               <IconChevron className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
             <Link
-              href="/lien-he"
+              href={secondaryCta.href}
               className="rounded-full border border-line bg-white px-7 py-3.5 text-sm transition-colors hover:border-primary hover:text-primary"
             >
-              Tư vấn mua sắm
+              {secondaryCta.label}
             </Link>
           </div>
           <HeroStatsRow stats={stats} />
@@ -426,7 +433,7 @@ export function HomeHero({
             <div className="float-y absolute bottom-4 left-4 rounded-2xl bg-white/95 px-4 py-3 shadow-lg backdrop-blur-sm">
               <p className="flex items-center gap-2 text-sm font-medium text-primary">
                 <IconTruck className="h-4 w-4 text-accent" />
-                Freeship từ {money(shipping.freeFrom)}
+                Freeship từ {money(shipping.freeFrom, currency)}
               </p>
             </div>
           </div>
