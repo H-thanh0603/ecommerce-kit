@@ -1,10 +1,21 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { fieldErrors, registerFormSchema } from "@/lib/validators";
+
+const OAUTH_ERROR_LABELS: Record<string, string> = {
+  oauth_disabled: "Đăng nhập mạng xã hội chưa được bật trên cửa hàng này.",
+  oauth_cancelled: "Bạn đã huỷ đăng nhập.",
+  oauth_state: "Phiên đăng nhập đã hết hạn, vui lòng thử lại.",
+  oauth_token_failed: "Không kết nối được nhà cung cấp đăng nhập, thử lại sau.",
+  oauth_email_missing: "Tài khoản không chia sẻ email — vui lòng dùng đăng nhập email.",
+  oauth_email_unverified: "Email chưa được xác thực tại nhà cung cấp.",
+  oauth_mfa_required: "Tài khoản đã bật xác thực 2 lớp (MFA) — vui lòng đăng nhập bằng email & mật khẩu.",
+  oauth_invalid: "Phản hồi đăng nhập không hợp lệ.",
+};
 
 /** Chỉ nhận path nội bộ bắt đầu "/" và không "//" — chặn open-redirect qua ?next=//evil. */
 function safeNext(raw: string | null): string | null {
@@ -23,12 +34,29 @@ export default function LoginPage() {
 function LoginForm() {
   const { login, register } = useAuth();
   const router = useRouter();
-  const nextPath = safeNext(useSearchParams().get("next"));
+  const searchParams = useSearchParams();
+  const nextPath = safeNext(searchParams.get("next"));
+  const oauthErrKey = searchParams.get("err");
+  const oauthErrMessage = oauthErrKey ? OAUTH_ERROR_LABELS[oauthErrKey] || "" : "";
   const [mode, setMode] = useState<"login" | "register">("login");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
+  const [oauthProviders, setOauthProviders] = useState<Array<"google" | "facebook">>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/oauth/providers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.providers)) setOauthProviders(d.providers);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -109,8 +137,27 @@ function LoginForm() {
           {pending ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Đăng ký"}
         </button>
         <p role="status" aria-live="polite" className="text-sm text-muted">
-          {message}
+          {message || oauthErrMessage}
         </p>
+        {oauthProviders.length > 0 && (
+          <div className="border-t border-line pt-4">
+            <p className="mb-3 text-center text-xs text-muted">Hoặc tiếp tục nhanh bằng</p>
+            <div className="grid gap-2">
+              {oauthProviders.map((provider) => {
+                const href = `/api/auth/oauth/${provider}${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`;
+                return (
+                  <a
+                    key={provider}
+                    href={href}
+                    className="flex w-full items-center justify-center gap-2 rounded-full border border-line bg-canvas/50 py-2.5 text-sm font-medium text-ink transition hover:border-primary/40 hover:bg-canvas"
+                  >
+                    {provider === "google" ? "Tiếp tục với Google" : "Tiếp tục với Facebook"}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </form>
       <button
         className="mt-4 text-sm text-muted underline"
