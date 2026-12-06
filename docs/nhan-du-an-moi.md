@@ -15,18 +15,21 @@
 
 ```bash
 npm run new:project -- ten-khach \
+  --preset spa \      # ngành dựng sẵn: fnb | spa | clinic | tech | fashion (mặc định fashion)
   --brand "Tên Shop" \
   --tagline "Khẩu hiệu ngắn" \
   --description "Mô tả 1 câu cho SEO" \
   --hero "https://... (ảnh hero, tuỳ chọn)" \
-  --prefix ABC \      # tiền tố mã đơn (mặc định lấy chữ đầu của slug, tối đa 4 ký tự)
+  --prefix SPA \      # tiền tố mã đơn (mặc định lấy chữ đầu của slug, tối đa 4 ký tự)
   --dir ../ten-khach
 ```
 
+> Xem trực tiếp cả 5 giao diện ngành trước khi chốt với khách tại `/demo` (`/demo/fnb`, `/demo/spa`, `/demo/clinic`, `/demo/tech`, `/demo/fashion`).
+
 Script tự làm: copy repo (trừ .git/node_modules/.next/.env/dev.db) → đổi `package.json` +
-`package-lock.json` name → rebrand `src/config/site.ts` (brand, logoText, email, tagline,
-mô tả, SEO title/template, tài khoản nhận CK bỏ dấu, `orders.codePrefix`, ảnh hero) →
-sinh `.env` với `AUTH_SECRET` ngẫu nhiên → `git init`.
+`package-lock.json` name → áp preset ngành vào `src/config/site.ts` (palette màu, layout blocks, feature flags,
+shipping, brand, logoText, email, tagline, mô tả, SEO title/template, tài khoản nhận CK bỏ dấu, `orders.codePrefix`, ảnh hero) →
+sinh `.env` với `AUTH_SECRET` ngẫu nhiên + `SITE_PRESET` (để `prisma/seed.ts` nạp đúng dữ liệu mẫu ngành đó) → `git init`.
 
 **Script KHÔNG tự làm — checklist việc còn tay:**
 
@@ -45,7 +48,7 @@ sinh `.env` với `AUTH_SECRET` ngẫu nhiên → `git init`.
 ## 3. Đường SaaS — `npm run tenant:create`
 
 ```bash
-npm run tenant:create <slug> <ten> <host1,host2>
+npm run tenant:create <slug> <ten> <host1,host2> -- --preset spa
 npm run migrate:all          # phủ migration cho schema mới (script tenant:create đã migrate riêng)
 npm run platform:admin <email> <password≥8>   # super-admin /platform (lần đầu)
 ```

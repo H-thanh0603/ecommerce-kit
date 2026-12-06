@@ -1,6 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { articles, categories, coupons, orders, products, reviews } from "../src/data/catalog";
+import { siteConfig } from "../src/config/site";
+import { articles as defaultArticles, categories as defaultCategories, coupons, orders as defaultOrders, products as defaultProducts, reviews as defaultReviews } from "../src/data/catalog";
+import { getPreset, isPresetId } from "../src/presets";
 
 function normVi(raw: string) {
   return raw
@@ -34,6 +36,16 @@ async function main() {
         "Nếu chắc chắn (lần đầu lập DB trống), đặt ALLOW_SEED=1 rồi chạy lại.",
     );
   }
+  const presetArg = process.env.SITE_PRESET || siteConfig.preset;
+  const presetId = isPresetId(presetArg) ? presetArg : "fashion";
+  const preset = getPreset(presetId);
+  const usePresetSeed = presetId !== "fashion";
+  const categories = usePresetSeed ? preset.seed.categories : defaultCategories;
+  const products = usePresetSeed ? preset.seed.products : defaultProducts;
+  const articles = usePresetSeed ? preset.seed.articles : defaultArticles;
+  const reviews = usePresetSeed ? preset.seed.reviews : defaultReviews;
+  const orders = usePresetSeed ? [] : defaultOrders;
+
   const adminEmail = process.env.ADMIN_EMAIL || (isProd ? "" : "admin@ekkit.vn");
   const adminPass = process.env.ADMIN_PASSWORD || (isProd ? "" : "admin123");
   if (isProd) {
@@ -225,18 +237,17 @@ async function main() {
   }
 
   await prisma.bookingService.createMany({
-    data: [
-      { name: "Tư vấn chọn hàng 30 phút", durationMin: 30, price: 0 },
-      { name: "Styling tại cửa hàng 60 phút", durationMin: 60, price: 150_000 },
-    ],
+    data: preset.bookingServices,
   });
 
-  await prisma.product.update({
-    where: { id: "p6" },
-    data: { unit: "kg", price: 240_000, weightGrams: 1000 },
-  });
+  if (!usePresetSeed) {
+    await prisma.product.update({
+      where: { id: "p6" },
+      data: { unit: "kg", price: 240_000, weightGrams: 1000 },
+    });
+  }
 
-  console.log("Seed xong. Admin:", adminEmail, isProd ? "" : "(mật khẩu: ADMIN_PASSWORD trong .env)");
+  console.log("Seed xong.", `preset=${presetId}`, "Admin:", adminEmail, isProd ? "" : "(mật khẩu: ADMIN_PASSWORD trong .env)");
 }
 
 main()
