@@ -116,6 +116,7 @@ export const siteConfig = {
     vnpay: { enabled: false, label: "VNPay" },
     zalopay: { enabled: false, label: "ZaloPay" },
     vietqr: { enabled: true, label: "VietQR — quét mã QR chuyển khoản" },
+    payos: { enabled: false, label: "PayOS — VietQR tự động đối soát" },
   },
 
   shipping: {
@@ -178,6 +179,7 @@ export type EffectivePayments = {
   vnpay: PayFlag;
   zalopay: PayFlag;
   vietqr: PayFlag;
+  payos: PayFlag;
 };
 export type HeroPreset = "editorial" | "openhero" | "bento" | "webgl";
 export type HomeBlock =

@@ -74,6 +74,7 @@ export const paymentsSchema = z.object({
   vnpay: payFlag,
   zalopay: payFlag,
   vietqr: payFlag,
+  payos: payFlag,
 });
 
 const safeImageUrl = z
@@ -158,6 +159,7 @@ export function mergeSiteConfig(overrides: SiteOverrides): EffectiveSite {
       vnpay: { ...siteConfig.payments.vnpay, ...overrides.payments?.vnpay },
       zalopay: { ...siteConfig.payments.zalopay, ...overrides.payments?.zalopay },
       vietqr: { ...siteConfig.payments.vietqr, ...overrides.payments?.vietqr },
+      payos: { ...siteConfig.payments.payos, ...overrides.payments?.payos },
     },
     home: {
       ...defaultHome,

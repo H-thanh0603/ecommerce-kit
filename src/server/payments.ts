@@ -67,6 +67,15 @@ const stubs: Record<string, PaymentProvider> = {
       return { ok: r.ok, paymentStatus: "pending", message: r.message };
     },
   },
+  payos: {
+    key: "payos",
+    async charge(order) {
+      const { buildPayosPayUrl } = await import("@/server/payos");
+      const r = await buildPayosPayUrl(order);
+      if (!r.ok) return { ok: false, paymentStatus: "failed", message: r.message };
+      return { ok: true, paymentStatus: "pending", message: r.message, payUrl: r.payUrl };
+    },
+  },
   zalopay: {
     key: "zalopay",
     async charge() {

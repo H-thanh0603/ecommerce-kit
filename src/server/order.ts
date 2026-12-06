@@ -264,7 +264,7 @@ export async function generateOrderCode(tx: Prisma.TransactionClient) {
 }
 
 /** Method được phép checkout — còn lại (zalopay/unknown/...) reject TRƯỚC transaction. */
-const SUPPORTED_PAYMENT_METHODS = new Set(["cod", "bankTransfer", "vnpay", "momo", "vietqr"]);
+const SUPPORTED_PAYMENT_METHODS = new Set(["cod", "bankTransfer", "vnpay", "momo", "vietqr", "payos"]);
 
 export async function createOrder(input: CheckoutInput) {
   if (!input.items.length) throw new Error("Giỏ hàng trống");
@@ -280,6 +280,10 @@ export async function createOrder(input: CheckoutInput) {
   if (input.paymentMethod === "momo") {
     const { momoConfigured } = await import("@/server/momo");
     if (!momoConfigured()) throw new Error("Chưa cấu hình MoMo (.env MOMO_*)");
+  }
+  if (input.paymentMethod === "payos") {
+    const { payosConfigured } = await import("@/server/payos");
+    if (!payosConfigured()) throw new Error("Chưa cấu hình PayOS (.env PAYOS_*)");
   }
   const warehouse = (await isFeatureOn("multiWarehouse")) ? await defaultWarehouse() : null;
 

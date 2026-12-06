@@ -14,7 +14,7 @@ export function Footer({
 }) {
   const b = brand ?? siteConfig.brand;
   const pay = (payments ?? siteConfig.payments) as EffectivePayments;
-  const payLabels = [pay.cod, pay.bankTransfer, pay.momo, pay.vnpay, pay.zalopay]
+  const payLabels = [pay.cod, pay.bankTransfer, pay.vietqr, pay.payos, pay.momo, pay.vnpay, pay.zalopay]
     .filter((p) => p?.enabled)
     .map((p) => p.label.split("(")[0].trim());
   return (
