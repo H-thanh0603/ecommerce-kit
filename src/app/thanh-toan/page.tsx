@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { enabledPayments, siteConfig, type PayFlag } from "@/config/site";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
@@ -14,11 +15,35 @@ import { checkoutFormSchema, fieldErrors } from "@/lib/validators";
 
 type Coupon = { code: string; type: "percent" | "fixed" | "shipping"; value: number; minOrder: number };
 
+const GATEWAY_ERR_LABELS: Record<string, string> = {
+  payos_cancel: "Bạn đã huỷ thanh toán trên PayOS. Đơn hàng vẫn được lưu — bạn có thể thanh toán lại trong mục Tài khoản.",
+  stripe_cancel: "Bạn đã huỷ thanh toán trên Stripe. Đơn hàng vẫn được lưu — bạn có thể thanh toán lại trong mục Tài khoản.",
+  payos: "Không xác nhận được phản hồi từ PayOS. Vui lòng kiểm tra trạng thái đơn trong mục Tài khoản.",
+  stripe: "Không xác nhận được phản hồi từ Stripe. Vui lòng kiểm tra trạng thái đơn trong mục Tài khoản.",
+  momo: "Chữ ký phản hồi MoMo không hợp lệ.",
+  vnpay: "Chữ ký phản hồi VNPay không hợp lệ.",
+  failed: "Giao dịch thanh toán chưa hoàn tất. Bạn có thể thử lại trong mục Tài khoản.",
+  amount: "Số tiền thanh toán không khớp với giá trị đơn hàng.",
+  notfound: "Không tìm thấy đơn hàng tương ứng.",
+};
+
 export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-10" />}>
+      <CheckoutInner />
+    </Suspense>
+  );
+}
+
+function CheckoutInner() {
   const { items, subtotal, clear } = useCart();
   const { user } = useAuth();
   const features = useFeatures();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const gatewayErrKey = searchParams.get("err");
+  const gatewayOrderCode = searchParams.get("code");
+  const gatewayErrMsg = gatewayErrKey ? GATEWAY_ERR_LABELS[gatewayErrKey] || "Thanh toán chưa hoàn tất." : "";
   const [methods, setMethods] = useState<{ key: string; label: string }[]>(enabledPayments());
   const [bank, setBank] = useState(siteConfig.payments.bankTransfer);
   const [method, setMethod] = useState(methods[0]?.key || "cod");
@@ -98,8 +123,32 @@ export default function CheckoutPage() {
 
   if (items.length === 0) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-24 text-center">
+      <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        {gatewayErrMsg && (
+          <div role="alert" className="mb-8 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-left text-sm text-amber-950">
+            <p className="font-medium">{gatewayErrMsg}</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {gatewayOrderCode && (
+                <Link
+                  href={`/dat-hang-thanh-cong?code=${encodeURIComponent(gatewayOrderCode)}`}
+                  className="rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-white"
+                >
+                  Xem đơn {gatewayOrderCode}
+                </Link>
+              )}
+              <Link
+                href="/tai-khoan"
+                className="rounded-full border border-line bg-white px-4 py-1.5 text-xs font-medium text-ink"
+              >
+                Vào lịch sử đơn hàng
+              </Link>
+            </div>
+          </div>
+        )}
         <h1 className="font-serif text-3xl text-primary">Chưa có sản phẩm để thanh toán</h1>
+        <Link href="/san-pham" className="mt-6 inline-block rounded-full bg-primary px-6 py-2.5 text-sm text-white">
+          Tiếp tục mua sắm
+        </Link>
       </div>
     );
   }
@@ -207,6 +256,19 @@ export default function CheckoutPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="font-serif text-4xl text-primary">Thanh toán</h1>
+      {gatewayErrMsg && (
+        <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          {gatewayErrMsg}
+          {gatewayOrderCode && (
+            <Link
+              href={`/dat-hang-thanh-cong?code=${encodeURIComponent(gatewayOrderCode)}`}
+              className="ml-2 font-medium underline"
+            >
+              Xem đơn {gatewayOrderCode}
+            </Link>
+          )}
+        </div>
+      )}
       <form onSubmit={place} className="mt-8 grid gap-8 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <section className="rounded-2xl border border-line bg-white p-5">
