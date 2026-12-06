@@ -41,7 +41,12 @@ async function postHandler(req: Request, { params }: { params: Promise<{ id: str
       }
     }
   }
-  if (row.paymentMethod !== "vnpay" && row.paymentMethod !== "momo" && row.paymentMethod !== "payos") {
+  if (
+    row.paymentMethod !== "vnpay" &&
+    row.paymentMethod !== "momo" &&
+    row.paymentMethod !== "payos" &&
+    row.paymentMethod !== "stripe"
+  ) {
     return NextResponse.json({ message: "Đơn này không cần thanh toán lại" }, { status: 400 });
   }
   if (row.paymentStatus === "paid") {

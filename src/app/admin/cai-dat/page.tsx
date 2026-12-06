@@ -342,9 +342,9 @@ export default function AdminSettings() {
 
       <section className="mt-4 rounded-2xl border border-line bg-white p-5">
         <h2 className="font-medium">Thanh toán</h2>
-        <p className="mt-1 text-xs text-muted">Áp dụng ngay lúc khách thanh toán. MoMo, VNPay và PayOS cần khóa API trong máy chủ.</p>
+        <p className="mt-1 text-xs text-muted">Áp dụng ngay lúc khách thanh toán. MoMo, VNPay, PayOS và Stripe cần khóa API trong máy chủ.</p>
         <div className="mt-3 grid gap-3">
-          {(["cod", "vietqr", "payos", "momo", "vnpay", "zalopay"] as const).map((k) => (
+          {(["cod", "vietqr", "payos", "stripe", "momo", "vnpay", "zalopay"] as const).map((k) => (
             <label key={k} className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
               <span>{(data.payments || siteConfig.payments)[k].label}</span>
               <input

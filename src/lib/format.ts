@@ -2,12 +2,15 @@ import { siteConfig } from "@/config/site";
 
 export type MoneyLocale = { code: string; locale: string };
 
+const ZERO_DECIMAL = new Set(["VND", "JPY", "KRW"]);
+
 export function money(value: number, currency?: MoneyLocale) {
   const c = currency ?? siteConfig.currency;
+  const zeroDec = ZERO_DECIMAL.has(c.code.toUpperCase());
   return new Intl.NumberFormat(c.locale, {
     style: "currency",
     currency: c.code,
-    maximumFractionDigits: 0,
+    maximumFractionDigits: zeroDec ? 0 : 2,
   }).format(value);
 }
 

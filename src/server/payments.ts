@@ -76,6 +76,15 @@ const stubs: Record<string, PaymentProvider> = {
       return { ok: true, paymentStatus: "pending", message: r.message, payUrl: r.payUrl };
     },
   },
+  stripe: {
+    key: "stripe",
+    async charge(order) {
+      const { buildStripePayUrl } = await import("@/server/stripe");
+      const r = await buildStripePayUrl(order);
+      if (!r.ok) return { ok: false, paymentStatus: "failed", message: r.message };
+      return { ok: true, paymentStatus: "pending", message: r.message, payUrl: r.payUrl };
+    },
+  },
   zalopay: {
     key: "zalopay",
     async charge() {
