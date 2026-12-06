@@ -7,14 +7,37 @@ function jsonLdScript(data: unknown) {
   return { __html: JSON.stringify(data).replace(/</g, "\\u003c") };
 }
 
-export function OrganizationJsonLd({ name, description }: { name: string; description: string }) {
-  const json = {
+export function OrganizationJsonLd({
+  name,
+  description,
+  schemaType = "Organization",
+  phone,
+  address,
+  openingHours,
+}: {
+  name: string;
+  description: string;
+  schemaType?: "Organization" | "Store" | "Restaurant" | "BeautySalon" | "MedicalClinic";
+  phone?: string;
+  address?: string;
+  openingHours?: string;
+}) {
+  const json: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": "Organization",
+    "@type": schemaType,
     name,
     description,
     url: APP(),
   };
+  if (phone) json.telephone = phone;
+  if (address) {
+    json.address = {
+      "@type": "PostalAddress",
+      streetAddress: address,
+      addressCountry: "VN",
+    };
+  }
+  if (openingHours) json.openingHours = openingHours;
   return <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(json)} />;
 }
 

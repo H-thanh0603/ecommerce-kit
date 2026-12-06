@@ -8,6 +8,9 @@
  */
 
 export const siteConfig = {
+  /** Ngành mặc định (fnb | spa | clinic | tech | fashion) — đổi bằng `new:project --preset <id>`. */
+  preset: "fashion",
+
   brand: {
     name: "Ekkit",
     tagline: "Chọn chậm. Dùng lâu.",

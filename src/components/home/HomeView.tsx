@@ -5,9 +5,11 @@ import { RecentSection } from "@/components/home/RecentSection";
 import { FlashCountdown } from "@/components/home/FlashCountdown";
 import { FlashCarousel } from "@/components/home/FlashCarousel";
 import { HomeHero } from "@/components/home/HomeHero";
+import { VerticalShowcase } from "@/components/home/VerticalShowcase";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { IconChevron, IconRefresh, IconShield, IconStar, IconTruck } from "@/components/icons";
-import { money } from "@/lib/format";
+import { money, type MoneyLocale } from "@/lib/format";
+import type { PresetCopy, PresetShowcase } from "@/presets/types";
 import type { Article, Category, Product, Review } from "@/types";
 
 export type HomeReview = Review & { productName: string; productSlug: string };
@@ -25,6 +27,9 @@ export function HomeView({
   brand = siteConfig.brand,
   shipping = siteConfig.shipping,
   home = defaultHome,
+  copy,
+  showcase,
+  currency,
 }: {
   products: Product[];
   popular?: Product[];
@@ -37,16 +42,29 @@ export function HomeView({
   brand?: EffectiveBrand;
   shipping?: EffectiveShipping;
   home?: EffectiveHome;
+  copy?: PresetCopy;
+  showcase?: PresetShowcase;
+  currency?: MoneyLocale;
 }) {
   const featured = products.filter((p) => p.featured).slice(0, 8);
   const flash = products.filter((p) => p.flashSale);
-  const marqueeItems = [
-    `Freeship đơn từ ${money(shipping.freeFrom)}`,
-    "Đổi trả trong 7 ngày",
-    "COD & chuyển khoản",
-    "Hàng chọn lọc, số lượng có hạn",
-    `Hotline ${brand.hotline}`,
-  ];
+  const marqueeItems = copy?.marquee.length
+    ? [...copy.marquee, `Hotline ${brand.hotline}`]
+    : [
+        `Freeship đơn từ ${money(shipping.freeFrom, currency)}`,
+        "Đổi trả trong 7 ngày",
+        "COD & chuyển khoản",
+        "Hàng chọn lọc, số lượng có hạn",
+        `Hotline ${brand.hotline}`,
+      ];
+  const perkIcons = [IconTruck, IconRefresh, IconShield] as const;
+  const perks = copy?.perks?.length
+    ? copy.perks.map((p, i) => ({ icon: perkIcons[i % perkIcons.length], title: p.title, desc: p.desc }))
+    : [
+        { icon: IconTruck, title: "Giao toàn quốc", desc: `Freeship từ ${money(shipping.freeFrom, currency)}` },
+        { icon: IconRefresh, title: "Đổi trả 7 ngày", desc: "Giữ tem mác, chưa qua sử dụng" },
+        { icon: IconShield, title: "Thanh toán linh hoạt", desc: "COD hoặc chuyển khoản" },
+      ];
   return (
     <div>
       {/* ── Hero (4 presets: editorial / openhero / bento / webgl) ── */}
@@ -77,11 +95,7 @@ export function HomeView({
       {/* ── Perks ────────────────────────────────────────── */}
       <section className="border-b border-line bg-white">
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:grid-cols-3">
-          {[
-            { icon: IconTruck, title: "Giao toàn quốc", desc: `Freeship từ ${money(shipping.freeFrom)}` },
-            { icon: IconRefresh, title: "Đổi trả 7 ngày", desc: "Giữ tem mác, chưa qua sử dụng" },
-            { icon: IconShield, title: "Thanh toán linh hoạt", desc: "COD hoặc chuyển khoản" },
-          ].map((item) => (
+          {perks.map((item) => (
             <div key={item.title} className="flex items-start gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-canvas">
                 <item.icon className="h-5 w-5 text-primary" aria-hidden />
@@ -95,12 +109,16 @@ export function HomeView({
         </div>
       </section>
 
+      {showcase && <VerticalShowcase showcase={showcase} currency={currency} />}
+
       <div className="flex flex-col">
         {/* ── Danh mục ─────────────────────────────────── */}
         {home.blocks.includes("categories") && (
           <section className="mx-auto w-full max-w-6xl px-4 py-16" style={{ order: home.blocks.indexOf("categories") }}>
             <div className="mb-8 flex items-end justify-between">
-              <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">Danh mục</h2>
+              <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">
+                {copy?.categoriesHeading ?? "Danh mục"}
+              </h2>
               <Link
                 href="/san-pham"
                 className="group inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-primary"
@@ -171,7 +189,9 @@ export function HomeView({
         {home.blocks.includes("featured") && (
           <section className="mx-auto w-full max-w-6xl px-4 py-16" style={{ order: home.blocks.indexOf("featured") }}>
             <div className="mb-8 flex items-end justify-between">
-              <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">Đáng nhìn tuần này</h2>
+              <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">
+                {copy?.featuredHeading ?? "Đáng nhìn tuần này"}
+              </h2>
               <Link
                 href="/san-pham"
                 className="group inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-primary"
@@ -190,8 +210,12 @@ export function HomeView({
             <div className="mx-auto max-w-6xl px-4 py-16">
               <div className="mb-10 flex items-end justify-between">
                 <div>
-                  <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">Bán chạy nhất</h2>
-                  <p className="mt-2 text-sm text-muted">Xếp theo số lượng đã bán thật trong cửa hàng.</p>
+                  <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">
+                    {copy?.popularHeading ?? "Bán chạy nhất"}
+                  </h2>
+                  <p className="mt-2 text-sm text-muted">
+                    {copy?.popularSubheading ?? "Xếp theo số lượng đã bán thật trong cửa hàng."}
+                  </p>
                 </div>
                 <Link
                   href="/san-pham?sort=popular"
@@ -223,7 +247,7 @@ export function HomeView({
                           {p.rating} · Đã bán {p.sold.toLocaleString("vi-VN")}
                         </span>
                       </span>
-                      <span className="shrink-0 font-medium tabular">{money(p.price)}</span>
+                      <span className="shrink-0 font-medium tabular">{money(p.price, currency)}</span>
                     </Link>
                   </li>
                 ))}
@@ -237,7 +261,7 @@ export function HomeView({
           <section className="mx-auto w-full max-w-6xl px-4 py-16" style={{ order: home.blocks.indexOf("reviews") }}>
             <div className="mb-10 max-w-lg">
               <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">
-                Khách nói gì sau khi mua
+                {copy?.reviewsHeading ?? "Khách nói gì sau khi mua"}
               </h2>
               <p className="mt-2 text-sm text-muted">Đánh giá thật từ đơn đã giao — đã qua kiểm duyệt.</p>
             </div>
@@ -284,10 +308,10 @@ export function HomeView({
               <div className="relative flex flex-wrap items-center justify-between gap-6">
                 <div>
                   <p className="font-serif text-3xl leading-tight md:text-4xl">
-                    Combo đi cùng nhau — rẻ hơn mua lẻ
+                    {copy?.comboTitle ?? "Combo đi cùng nhau — rẻ hơn mua lẻ"}
                   </p>
                   <p className="mt-2 text-sm text-white/85">
-                    {bundleCount} combo đang mở bán, giá gói đã trừ sẵn phần chênh.
+                    {copy?.comboSubtitle ?? `${bundleCount} combo đang mở bán, giá gói đã trừ sẵn phần chênh.`}
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-medium text-accent transition-transform group-hover:scale-[1.03]">
@@ -308,7 +332,9 @@ export function HomeView({
           <section className="border-t border-line bg-white py-16" style={{ order: home.blocks.indexOf("journal") }}>
             <div className="mx-auto max-w-6xl px-4">
               <div className="mb-8 flex items-end justify-between">
-                <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">Journal</h2>
+                <h2 className="font-serif text-3xl leading-tight text-primary md:text-4xl">
+                  {copy?.journalHeading ?? "Journal"}
+                </h2>
                 <Link
                   href="/tin-tuc"
                   className="group inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-primary"

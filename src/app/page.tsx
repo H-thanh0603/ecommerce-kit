@@ -9,6 +9,8 @@ import {
 } from "@/server/commerce";
 import { listBundles } from "@/server/bundle";
 import { getEffectiveSiteConfig } from "@/server/settings";
+import { siteConfig } from "@/config/site";
+import { getPreset } from "@/presets";
 
 export default async function Page() {
   enterTenant(await resolveRequestTenant());
@@ -32,6 +34,7 @@ export default async function Page() {
     .map((p) => p.flashSaleEndsAt)
     .filter((d): d is string => Boolean(d))
     .sort()[0];
+  const activePreset = getPreset(siteConfig.preset);
   return (
     <HomeView
       products={products}
@@ -45,6 +48,9 @@ export default async function Page() {
       brand={site.brand}
       shipping={site.shipping}
       home={site.home}
+      copy={activePreset.copy}
+      showcase={activePreset.showcase}
+      currency={site.currency}
     />
   );
 }

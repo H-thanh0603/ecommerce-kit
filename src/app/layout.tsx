@@ -8,6 +8,7 @@ import { siteConfig } from "@/config/site";
 import { Providers } from "@/components/providers";
 import { AppChrome } from "@/components/layout/AppChrome";
 import { OrganizationJsonLd } from "@/components/seo/JsonLd";
+import { getPreset } from "@/presets";
 import { listCategories } from "@/server/commerce";
 import { getEffectiveSiteConfig } from "@/server/settings";
 import { wireTenantLookup } from "@/server/tenant";
@@ -95,7 +96,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           >
             Bỏ qua tới nội dung chính
           </a>
-          {site && <OrganizationJsonLd name={site.brand.name} description={site.brand.description} />}
+          {site && (
+            <OrganizationJsonLd
+              name={site.brand.name}
+              description={site.brand.description}
+              schemaType={getPreset(siteConfig.preset).schemaType}
+              phone={site.brand.phone}
+              address={site.brand.address}
+              openingHours={site.brand.workingHours}
+            />
+          )}
           {theme && (
             <style>{`:root{--brand-primary:${theme.primary};--brand-accent:${theme.accent};--brand-ink:${theme.ink};--brand-muted:${theme.muted};--brand-canvas:${theme.canvas};--brand-line:${theme.line};}`}</style>
           )}
