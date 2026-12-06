@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { btnGhost, btnPrimary } from "@/components/admin/buttons";
 import { defaultHome, siteConfig, type EffectiveHome, type EffectivePayments, type HeroPreset, type HomeBlock } from "@/config/site";
+import { PRESET_LIST } from "@/presets";
 
 type Payload = {
   brand: Record<string, string>;
@@ -69,50 +70,6 @@ const THEME_FIELDS = [
   ["canvas", "Màu nền"],
   ["line", "Màu viền"],
 ] as const;
-
-const THEME_PRESETS: Array<{
-  id: string;
-  name: string;
-  desc: string;
-  heroPreset: HeroPreset;
-  theme: Record<string, string>;
-}> = [
-  {
-    id: "organic",
-    name: "Organic / Lifestyle",
-    desc: "Xanh rêu + đất nung",
-    heroPreset: "openhero",
-    theme: { primary: "#0F3D2E", primaryHover: "#0A2C21", accent: "#C45C26", ink: "#1C1917", muted: "#78716C", canvas: "#FAF7F2", card: "#FFFFFF", line: "#E7E0D6" },
-  },
-  {
-    id: "minimal",
-    name: "Thời trang Minimal",
-    desc: "Đen than + trắng sứ",
-    heroPreset: "editorial",
-    theme: { primary: "#18181B", primaryHover: "#09090B", accent: "#B45309", ink: "#18181B", muted: "#71717A", canvas: "#FAFAFA", card: "#FFFFFF", line: "#E4E4E7" },
-  },
-  {
-    id: "beauty",
-    name: "Mỹ phẩm Pastel",
-    desc: "Hồng rượu + kem ấm",
-    heroPreset: "bento",
-    theme: { primary: "#7C2D4D", primaryHover: "#5F1F3A", accent: "#D97757", ink: "#2B1E24", muted: "#7D6870", canvas: "#FDF8F6", card: "#FFFFFF", line: "#EFE1DC" },
-  },
-  {
-    id: "tech",
-    name: "Công nghệ / WebGL",
-    desc: "Chàm sâu + xanh điện",
-    heroPreset: "webgl",
-    theme: { primary: "#1E1B4B", primaryHover: "#141136", accent: "#2563EB", ink: "#0F172A", muted: "#64748B", canvas: "#F8FAFC", card: "#FFFFFF", line: "#E2E8F0" },
-  },
-  {
-    id: "craft",
-    name: "Cafe & Thủ công",
-    desc: "Nâu rang + hổ phách",
-    heroPreset: "openhero",
-    theme: { primary: "#4A2C2A", primaryHover: "#331D1B", accent: "#C87D32", ink: "#231917", muted: "#7C6A65", canvas: "#FBF8F3", card: "#FFFFFF", line: "#E8DDD0" },
-  },
-];
 
 export default function AdminSettings() {
   const [data, setData] = useState<Payload | null>(null);
@@ -194,32 +151,59 @@ export default function AdminSettings() {
       </section>
 
       <section className="mt-4 rounded-2xl border border-line bg-white p-5">
-        <h2 className="font-medium">Màu thương hiệu</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-medium">Màu thương hiệu &amp; Preset ngành</h2>
+          <Link href="/demo" target="_blank" className="text-xs text-primary underline">
+            Mở thư viện 5 mẫu (/demo) ↗
+          </Link>
+        </div>
         <div className="mt-3">
-          <p className="text-xs text-muted">Bộ giao diện mẫu (bấm để áp nhanh bảng màu + kiểu Hero, rồi bấm Lưu):</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {THEME_PRESETS.map((p) => (
-              <button
+          <p className="text-xs text-muted">
+            Bấm 1 ngành để áp nhanh bảng màu + kiểu Hero + bố cục trang chủ + phí ship + module phù hợp (giữ nguyên tên &amp; STK cửa hàng), rồi bấm Lưu:
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {PRESET_LIST.map((p) => (
+              <div
                 key={p.id}
-                type="button"
-                onClick={() => {
-                  setData({
-                    ...data,
-                    theme: { ...data.theme, ...p.theme },
-                    home: { ...(data.home || defaultHome), heroPreset: p.heroPreset },
-                  });
-                  toast(`Đã nạp preset “${p.name}” — bấm Lưu cài đặt để áp dụng`);
-                }}
-                className="flex flex-col items-start rounded-xl border border-line p-2.5 text-left transition hover:border-primary"
+                className="flex flex-col justify-between rounded-xl border border-line p-2.5 transition hover:border-primary"
               >
-                <span className="flex gap-1">
-                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: p.theme.primary }} />
-                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: p.theme.accent }} />
-                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: p.theme.canvas }} />
-                </span>
-                <span className="mt-2 text-xs font-medium text-ink">{p.name}</span>
-                <span className="text-[11px] text-muted">{p.desc}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setData({
+                      ...data,
+                      theme: { ...data.theme, ...p.theme },
+                      shipping: { ...data.shipping, ...p.shipping },
+                      features: { ...data.features, ...p.features },
+                      home: {
+                        ...(data.home || defaultHome),
+                        eyebrow: p.home.eyebrow,
+                        image: p.home.image,
+                        imageAlt: p.home.imageAlt,
+                        heroPreset: p.home.heroPreset,
+                        blocks: [...p.home.blocks],
+                      },
+                    });
+                    toast(`Đã nạp preset ngành “${p.industry}” — bấm Lưu cài đặt để áp dụng`);
+                  }}
+                  className="flex flex-col items-start text-left"
+                >
+                  <span className="flex gap-1">
+                    <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: p.theme.primary }} />
+                    <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: p.theme.accent }} />
+                    <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: p.theme.canvas }} />
+                  </span>
+                  <span className="mt-2 text-xs font-medium text-ink">{p.industry}</span>
+                  <span className="text-[11px] text-muted">{p.name}</span>
+                </button>
+                <Link
+                  href={`/demo/${p.id}`}
+                  target="_blank"
+                  className="mt-2 text-[11px] text-primary hover:underline"
+                >
+                  Xem mẫu ↗
+                </Link>
+              </div>
             ))}
           </div>
         </div>
