@@ -1,6 +1,10 @@
 import { createHmac } from "crypto";
 import { safeEqual } from "@/server/crypto-util";
 import { assertProdGateway } from "@/server/gateway-guard";
+import { orderCodeFromRef, paymentAttemptRef, vnTimestamp } from "@/lib/payment-ref";
+
+/** Link trả tiền sống 30 phút — quá hạn khách bấm trả lại để lấy link mới. */
+const PAY_URL_TTL_MS = 30 * 60_000;
 
 /**
  * VNPay adapter — đúng quy ước ký của cổng (sắp xếp key, encode value rồi mới hash).
@@ -33,21 +37,20 @@ export function buildVnpayUrl(order: { code: string; total: number }, ip = "127.
   assertProdGateway("VNPay", payUrl);
   const app = process.env.APP_URL || "http://localhost:3000";
   const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const createDate = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const params: Record<string, string> = {
     vnp_Version: "2.1.0",
     vnp_Command: "pay",
     vnp_TmnCode: tmn,
     vnp_Amount: String(order.total * 100),
     vnp_CurrCode: "VND",
-    vnp_TxnRef: order.code,
+    vnp_TxnRef: paymentAttemptRef(order.code, now),
     vnp_OrderInfo: `Thanh toan don ${order.code}`,
     vnp_OrderType: "other",
     vnp_Locale: "vn",
     vnp_ReturnUrl: `${app}/api/payments/vnpay/return`,
     vnp_IpAddr: ip.replace("::1", "127.0.0.1"),
-    vnp_CreateDate: createDate,
+    vnp_CreateDate: vnTimestamp(now),
+    vnp_ExpireDate: vnTimestamp(new Date(now.getTime() + PAY_URL_TTL_MS)),
   };
   const hash = signVnpayParams(params, secret);
   const qs = Object.keys(params)
@@ -87,7 +90,7 @@ export async function handleVnpayIpn(
   query: Record<string, string>,
   store: VnpOrderStore,
 ): Promise<VnpIpnResult> {  if (!verifyVnpay(query)) return { RspCode: "97", Message: "Fail checksum" };
-  const code = (query.vnp_TxnRef || "").trim();
+  const code = orderCodeFromRef(query.vnp_TxnRef);
   if (!code) return { RspCode: "01", Message: "Order not found" };
   let order: VnpOrderRecord | null;
   try {
@@ -130,9 +133,6 @@ export function buildVnpayRefund(input: VnpRefundInput) {
   if (!vnpayConfigured()) throw new Error("Chưa cấu hình VNPAY_TMN_CODE / VNPAY_HASH_SECRET");
   const tmn = process.env.VNPAY_TMN_CODE!;
   const secret = process.env.VNPAY_HASH_SECRET!;
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const createDate = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const p = {
     vnp_RequestId: `${input.txnRef}-${Date.now()}`,
     vnp_Version: "2.1.0",
@@ -145,7 +145,7 @@ export function buildVnpayRefund(input: VnpRefundInput) {
     vnp_TransactionNo: input.transactionNo,
     vnp_TransactionDate: input.transactionDate,
     vnp_CreateBy: input.createdBy,
-    vnp_CreateDate: createDate,
+    vnp_CreateDate: vnTimestamp(),
     vnp_IpAddr: (input.ip || "127.0.0.1").replace("::1", "127.0.0.1"),
   };
   const raw = [

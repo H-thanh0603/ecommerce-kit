@@ -1,6 +1,10 @@
 import { createHmac } from "crypto";
 import { safeEqual } from "@/server/crypto-util";
 import { assertProdGateway } from "@/server/gateway-guard";
+import { orderCodeFromRef, paymentAttemptRef } from "@/lib/payment-ref";
+
+/** MoMo khuyến nghị chờ tối thiểu 30s. */
+const MOMO_TIMEOUT_MS = 30_000;
 
 /**
  * MoMo adapter (gateway v2).
@@ -47,7 +51,7 @@ export async function buildMomoPayUrl(order: { code: string; total: number }): P
     accessKey: process.env.MOMO_ACCESS_KEY!,
     requestId: `${order.code}-${Date.now()}`,
     amount: String(order.total),
-    orderId: order.code,
+    orderId: paymentAttemptRef(order.code), // MoMo từ chối orderId trùng khi khách trả lại
     orderInfo: `Thanh toan don ${order.code}`,
     redirectUrl: `${app}/api/payments/momo/return`,
     ipnUrl: `${app}/api/payments/momo/ipn`,
@@ -61,7 +65,7 @@ export async function buildMomoPayUrl(order: { code: string; total: number }): P
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, signature }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(MOMO_TIMEOUT_MS),
     });
     const data = await res.json().catch(() => null);
     if (data?.resultCode === 0 && data?.payUrl) {
@@ -99,7 +103,7 @@ export async function handleMomoIpn(
   store: MomoOrderStore,
 ): Promise<MomoIpnResult> {
   if (!verifyMomoIpn(data)) return { ok: false, message: "Fail checksum" };
-  const code = String(data.orderId || "").trim();
+  const code = orderCodeFromRef(String(data.orderId || ""));
   if (!code) return { ok: false, message: "Order not found" };
   const order = await store.findOrder(code).catch(() => null);
   if (!order) return { ok: false, message: "Order not found" };
@@ -113,15 +117,17 @@ export async function handleMomoIpn(
   return { ok: true, message: "Recorded failed payment" };
 }
 
+/** `orderId` = mã đơn của shop; mã giao dịch hoàn gửi MoMo luôn là mã MỚI (MoMo cấm trùng mã lần mua). */
 export type MomoRefundInput = { orderId: string; amount: number; transId: string; description?: string };
 
 /** Dựng request hoàn tiền MoMo — pure để test chữ ký. */
 export function buildMomoRefund(input: MomoRefundInput) {
   if (!momoConfigured()) throw new Error("Chưa cấu hình MOMO_PARTNER_CODE / ACCESS_KEY / SECRET_KEY");
+  const refundId = `${input.orderId}-refund-${Date.now()}`;
   const body = {
     partnerCode: process.env.MOMO_PARTNER_CODE!,
-    orderId: input.orderId,
-    requestId: `${input.orderId}-refund-${Date.now()}`,
+    orderId: refundId,
+    requestId: refundId,
     amount: String(Math.round(input.amount)),
     transId: input.transId,
     lang: "vi",
@@ -143,7 +149,7 @@ export async function refundMomo(input: MomoRefundInput) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(MOMO_TIMEOUT_MS),
   });
   const data = await res.json().catch(() => null);
   if (data?.resultCode === 0) return { ok: true as const, message: "Hoàn tiền thành công" };

@@ -11,7 +11,14 @@ import { dispatchWebhooks } from "@/server/webhooks";
  * Điểm DUY NHẤT chốt "đơn đã nhận tiền" cho mọi cổng (IPN, webhook, return URL, dò tay).
  * Đơn chỉ chuyển sang paid 1 lần; tiền về đơn đã hủy → mở phiếu hoàn + báo shop.
  */
-export type SettleInput = { gateway: string; ref?: string; message: string };
+export type SettleInput = {
+  gateway: string;
+  /** Mã giao dịch phía cổng. */
+  ref?: string;
+  /** Mã giao dịch shop gửi cổng (VNPay cần lại khi hoàn). */
+  txnRef?: string;
+  message: string;
+};
 
 async function alertShop(subject: string, body: string) {
   try {
@@ -27,7 +34,7 @@ export async function settleOrderPaid(code: string, input: SettleInput): Promise
     // updateMany khóa dòng đơn: hủy đơn song song phải chờ → luôn 1 trong 2 bên thấy "đã hủy + đã trả".
     const hit = await tx.order.updateMany({
       where: { code, paymentStatus: { not: "paid" } },
-      data: { paymentStatus: "paid", ...(input.ref ? { paymentRef: input.ref } : {}) },
+      data: { paymentStatus: "paid", ...(input.ref ? { paymentRef: input.ref } : {}), ...(input.txnRef ? { paymentTxnRef: input.txnRef } : {}) },
     });
     if (hit.count !== 1) return null;
     const order = await tx.order.findUniqueOrThrow({

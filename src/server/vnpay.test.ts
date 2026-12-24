@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { orderCodeFromRef } from "@/lib/payment-ref";
 import {
   buildVnpayUrl,
   handleVnpayIpn,
@@ -43,6 +44,21 @@ describe("vnpay ký/verify", () => {
 
   it("build rồi verify qua", () => {
     expect(verifyVnpay(signedQuery())).toBe(true);
+  });
+
+  it("giờ gửi cổng luôn là giờ VN dù server UTC, có hạn, mỗi lần trả 1 mã", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T20:30:05Z") });
+    try {
+      const first = new URL(buildVnpayUrl({ code: "EK-1", total: 1000 })).searchParams;
+      expect(first.get("vnp_CreateDate")).toBe("20261225033005");
+      expect(first.get("vnp_ExpireDate")).toBe("20261225040005");
+      vi.advanceTimersByTime(60_000);
+      const retry = new URL(buildVnpayUrl({ code: "EK-1", total: 1000 })).searchParams;
+      expect(retry.get("vnp_TxnRef")).not.toBe(first.get("vnp_TxnRef"));
+      expect([first, retry].map((p) => orderCodeFromRef(p.get("vnp_TxnRef")!))).toEqual(["EK-1", "EK-1"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sửa 1 đồng cũng trượt checksum", () => {

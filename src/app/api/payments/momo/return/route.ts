@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyMomoIpn } from "@/server/momo";
+import { orderCodeFromRef } from "@/lib/payment-ref";
 import { prisma } from "@/server/db";
 import { markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { withTenantHandler } from "@/server/request-tenant";
@@ -13,7 +14,7 @@ async function getHandler(req: Request) {
   const app = process.env.APP_URL || "http://localhost:3000";
   const fail = (err: string) => NextResponse.redirect(`${app}/thanh-toan?err=${err}`);
   if (!verifyMomoIpn(query)) return fail("momo");
-  const code = (query.orderId || "").trim();
+  const code = orderCodeFromRef(query.orderId);
   const order = code ? await prisma.order.findUnique({ where: { code } }) : null;
   if (!order) return fail("notfound");
   if (Number(query.amount) !== order.total) return fail("amount");

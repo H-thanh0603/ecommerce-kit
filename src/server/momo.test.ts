@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "crypto";
 import {
   buildMomoPayUrl,
+  buildMomoRefund,
   handleMomoIpn,
   signMomoCreate,
   verifyMomoIpn,
@@ -98,5 +99,28 @@ describe("momo", () => {
     const r2 = await handleMomoIpn(signedIpn({ resultCode: 1006 }), storeOf(order, spy));
     expect(r2.ok).toBe(true);
     expect(spy.failed).toEqual(["ATL-00001"]);
+  });
+
+  it("mỗi lần trả lại gửi orderId mới; IPN vẫn tìm đúng đơn; hoàn tiền dùng mã khác lần mua", async () => {
+    const sent: { orderId: string }[] = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const f = vi.spyOn(globalThis, "fetch").mockImplementation((async (_u: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return { status: 200, json: async () => ({ resultCode: 0, payUrl: "https://momo/pay" }) };
+    }) as unknown as typeof fetch);
+    try {
+      await buildMomoPayUrl({ code: "ATL-00001", total: 150_000 });
+      vi.setSystemTime(Date.now() + 2000);
+      await buildMomoPayUrl({ code: "ATL-00001", total: 150_000 });
+    } finally {
+      f.mockRestore();
+      vi.useRealTimers();
+    }
+    expect(new Set(sent.map((b) => b.orderId)).size).toBe(2);
+    const spy = { paid: [] as string[], failed: [] as string[] };
+    const order = { code: "ATL-00001", total: 150_000, paymentStatus: "pending" };
+    expect((await handleMomoIpn(signedIpn({ orderId: sent[1].orderId }), storeOf(order, spy))).ok).toBe(true);
+    expect(spy.paid).toEqual(["ATL-00001"]);
+    expect(buildMomoRefund({ orderId: "ATL-00001", amount: 1, transId: "9" }).orderId).not.toBe("ATL-00001");
   });
 });

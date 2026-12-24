@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { attemptTimestamp, vnTimestamp } from "@/lib/payment-ref";
 import { prisma } from "@/server/db";
 
 export const REFUND_METHODS = ["bank", "vnpay", "momo", "cash"] as const;
@@ -82,6 +83,7 @@ export async function executeGatewayRefund(
     code: string;
     total: number;
     paymentRef: string;
+    paymentTxnRef: string;
     createdAt: Date;
   },
   amount: number,
@@ -100,15 +102,12 @@ export async function executeGatewayRefund(
       return { ok: false, message: "Đơn thiếu vnp_TransactionNo (paymentRef) của VNPay" };
     }
     const { refundVnpay } = await import("@/server/vnpay");
-    const d = order.createdAt;
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const transactionDate =
-      `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
-      `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    const txnRef = order.paymentTxnRef || order.code;
+    const transactionDate = attemptTimestamp(txnRef) || vnTimestamp(order.createdAt);
     // full = hoàn trọn giao dịch gốc trong 1 lần; mọi trường hợp khác là hoàn một phần.
     const full = amount === order.total;
     return await refundVnpay({
-      txnRef: order.code,
+      txnRef,
       amount,
       transactionNo: order.paymentRef,
       transactionDate,

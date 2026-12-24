@@ -264,6 +264,8 @@ model Order {
   paymentMethod String
   paymentStatus String      @default("unpaid")
   paymentRef    String      @default("")
+  /// Mã giao dịch shop gửi cổng của lần trả thành công — VNPay cần khi hoàn tiền.
+  paymentTxnRef String      @default("")
   status        String      @default("pending")
   couponCode    String?
   bundleCode    String   @default("")

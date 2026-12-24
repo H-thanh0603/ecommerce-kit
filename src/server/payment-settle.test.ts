@@ -97,6 +97,27 @@ describe("settleOrderPaid", () => {
 });
 
 describe("executePendingRefund", () => {
+  it("VNPay: gửi đúng mã + giờ của lần trả thành công, hoàn trọn = loại 02", async () => {
+    process.env.VNPAY_TMN_CODE = "T";
+    process.env.VNPAY_HASH_SECRET = "S";
+    const o = await seed({ status: "cancelled" });
+    const txnRef = `${o.code}_20261224101500`;
+    await settleOrderPaid(o.code, { gateway: "vnpay", ref: "14000001", txnRef, message: "tiền về" });
+    let body: Record<string, string> = {};
+    vi.spyOn(globalThis, "fetch").mockImplementation((async (_u: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return { status: 200, json: async () => ({ vnp_ResponseCode: "00" }) };
+    }) as unknown as typeof fetch);
+    const refund = await prisma.refund.findFirstOrThrow({ where: { orderId: o.id } });
+    expect((await executePendingRefund(refund.id, "a@kit.vn")).ok).toBe(true);
+    expect(body).toMatchObject({
+      vnp_TxnRef: txnRef,
+      vnp_TransactionDate: "20261224101500",
+      vnp_TransactionNo: "14000001",
+      vnp_TransactionType: "02",
+    });
+  });
+
   async function momoRefund(reply: () => Promise<unknown>) {
     process.env.MOMO_PARTNER_CODE = "PM";
     process.env.MOMO_ACCESS_KEY = "AK";

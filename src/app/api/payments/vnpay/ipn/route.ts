@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { orderCodeFromRef } from "@/lib/payment-ref";
 import { handleVnpayIpn } from "@/server/vnpay";
 import { findPayableOrder, flagDuplicatePayment, markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { resolveTenant, withDefaultTenant, wireTenantLookup } from "@/server/tenant";
@@ -19,11 +20,11 @@ export async function GET(req: Request) {
     const ref = query.vnp_TransactionNo || "";
     const r = await handleVnpayIpn(query, {
       findOrder: findPayableOrder,
-      markPaid: (code) => settleOrderPaid(code, { gateway: "vnpay", ref, message: "VNPay IPN: đã nhận tiền" }),
+      markPaid: (code) => settleOrderPaid(code, { gateway: "vnpay", ref, txnRef: query.vnp_TxnRef, message: "VNPay IPN: đã nhận tiền" }),
       markFailed: markPaymentFailed,
     });
     if (r.RspCode === "02" && query.vnp_ResponseCode === "00") {
-      await flagDuplicatePayment(query.vnp_TxnRef || "", { gateway: "vnpay", ref });
+      await flagDuplicatePayment(orderCodeFromRef(query.vnp_TxnRef), { gateway: "vnpay", ref });
     }
     return r;
   });
