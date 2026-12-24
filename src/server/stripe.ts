@@ -1,3 +1,4 @@
+import { tenantAppUrl, tenantEnv } from "@/server/tenant-env";
 import { createHmac } from "crypto";
 import { siteConfig } from "@/config/site";
 import { safeEqual } from "@/server/crypto-util";
@@ -13,11 +14,11 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
 ]);
 
 export function stripeConfigured() {
-  return Boolean(process.env.STRIPE_SECRET_KEY);
+  return Boolean(tenantEnv("STRIPE_SECRET_KEY"));
 }
 
 export function stripeWebhookConfigured() {
-  return Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+  return Boolean(tenantEnv("STRIPE_WEBHOOK_SECRET"));
 }
 
 export function resolveStripeCurrency(override?: string): string {
@@ -93,11 +94,11 @@ export async function buildStripePayUrl(order: {
   try {
     const { getEffectiveSiteConfig } = await import("@/server/settings");
     const currency = order.currency || (await getEffectiveSiteConfig()).currency.code;
-    const params = buildStripeSessionParams({ ...order, currency });
+    const params = buildStripeSessionParams({ ...order, currency, appUrl: await tenantAppUrl() });
     const res = await fetch(stripeApiUrl(), {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY!}`,
+        Authorization: `Bearer ${tenantEnv("STRIPE_SECRET_KEY")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: params.toString(),
@@ -123,7 +124,7 @@ export async function buildStripePayUrl(order: {
 export function verifyStripeSignature(
   rawBody: string,
   signatureHeader: string | null | undefined,
-  secret = process.env.STRIPE_WEBHOOK_SECRET || "",
+  secret = tenantEnv("STRIPE_WEBHOOK_SECRET"),
   opts?: { toleranceSec?: number; nowSec?: number },
 ): boolean {
   if (!secret || !signatureHeader) return false;
@@ -189,7 +190,7 @@ export async function handleStripeWebhook(
   store: StripeOrderStore,
   opts?: { secret?: string; nowSec?: number; toleranceSec?: number },
 ): Promise<StripeWebhookResult> {
-  const secret = opts?.secret ?? process.env.STRIPE_WEBHOOK_SECRET ?? "";
+  const secret = opts?.secret ?? tenantEnv("STRIPE_WEBHOOK_SECRET");
   if (!secret) return { ok: false, message: "Chưa cấu hình STRIPE_WEBHOOK_SECRET" };
   if (!verifyStripeSignature(rawBody, signatureHeader, secret, opts)) {
     return { ok: false, message: "Sai chữ ký Stripe" };

@@ -1,3 +1,4 @@
+import { tenantAppUrl, tenantEnv } from "@/server/tenant-env";
 import { createHmac } from "crypto";
 import { safeEqual } from "@/server/crypto-util";
 import { extractOrderCode } from "@/server/sepay";
@@ -10,9 +11,9 @@ import { extractOrderCode } from "@/server/sepay";
 
 export function payosConfigured() {
   return Boolean(
-    process.env.PAYOS_CLIENT_ID &&
-      process.env.PAYOS_API_KEY &&
-      process.env.PAYOS_CHECKSUM_KEY,
+    tenantEnv("PAYOS_CLIENT_ID") &&
+      tenantEnv("PAYOS_API_KEY") &&
+      tenantEnv("PAYOS_CHECKSUM_KEY"),
   );
 }
 
@@ -73,7 +74,7 @@ export function signPayosCreate(input: {
 /** Xác thực chữ ký webhook PayOS bằng constant-time compare (BE-006). */
 export function verifyPayosWebhook(
   payload: { data?: Record<string, unknown>; signature?: string },
-  checksumKey = process.env.PAYOS_CHECKSUM_KEY || "",
+  checksumKey = tenantEnv("PAYOS_CHECKSUM_KEY"),
 ): boolean {
   if (!checksumKey || !payload?.data || !payload?.signature) return false;
   const raw = buildPayosDataString(payload.data);
@@ -96,7 +97,7 @@ export async function buildPayosPayUrl(order: {
       message: "Chưa cấu hình PAYOS_CLIENT_ID / PAYOS_API_KEY / PAYOS_CHECKSUM_KEY",
     };
   }
-  const app = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const app = await tenantAppUrl();
   const amount = Math.round(order.total);
   const orderCode = generatePayosOrderCode();
   // Nội dung CK PayOS tối đa 25 ký tự — chứa đúng mã đơn để webhook map 1-1.
@@ -109,7 +110,7 @@ export async function buildPayosPayUrl(order: {
     description,
     orderCode,
     returnUrl,
-    checksumKey: process.env.PAYOS_CHECKSUM_KEY!,
+    checksumKey: tenantEnv("PAYOS_CHECKSUM_KEY"),
   });
 
   try {
@@ -117,8 +118,8 @@ export async function buildPayosPayUrl(order: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-client-id": process.env.PAYOS_CLIENT_ID!,
-        "x-api-key": process.env.PAYOS_API_KEY!,
+        "x-client-id": tenantEnv("PAYOS_CLIENT_ID"),
+        "x-api-key": tenantEnv("PAYOS_API_KEY"),
       },
       body: JSON.stringify({
         orderCode,
@@ -168,7 +169,7 @@ export async function handlePayosWebhook(
     signature?: string;
   },
   store: PayosOrderStore,
-  checksumKey = process.env.PAYOS_CHECKSUM_KEY || "",
+  checksumKey = tenantEnv("PAYOS_CHECKSUM_KEY"),
 ): Promise<PayosWebhookResult> {
   if (!checksumKey) return { ok: false, message: "Chưa cấu hình PAYOS_CHECKSUM_KEY" };
   if (!verifyPayosWebhook(payload, checksumKey)) {

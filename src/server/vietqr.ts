@@ -1,3 +1,5 @@
+import { getEffectiveSiteConfig } from "@/server/settings";
+import { tenantEnv } from "@/server/tenant-env";
 import { createHmac } from "crypto";
 import { siteConfig } from "@/config/site";
 import { safeEqual } from "@/server/crypto-util";
@@ -20,25 +22,24 @@ export type VietqrBankConfig = {
   accountNumber: string;
 };
 
-/** Tài khoản nhận tiền: env override, mặc định dùng tài khoản chuyển khoản của shop. */
-export function vietqrBank(): VietqrBankConfig {
-  const def = siteConfig.payments.bankTransfer;
+/** Tài khoản nhận tiền: env override, mặc định là tài khoản admin nhập ở /admin/cai-dat (DB, hiệu lực ngay). */
+export async function vietqrBank(): Promise<VietqrBankConfig> {
+  const def = (await getEffectiveSiteConfig()).payments.bankTransfer;
   return {
-    bank: process.env.VIETQR_BANK_NAME || def.bank,
-    shortCode: process.env.VIETQR_BANK_SHORT_CODE || def.shortCode,
-    accountName: process.env.VIETQR_ACCOUNT_NAME || def.accountName,
-    accountNumber: process.env.VIETQR_ACCOUNT_NUMBER || def.accountNumber,
+    bank: tenantEnv("VIETQR_BANK_NAME") || def.bank,
+    shortCode: tenantEnv("VIETQR_BANK_SHORT_CODE") || def.shortCode,
+    accountName: tenantEnv("VIETQR_ACCOUNT_NAME") || def.accountName,
+    accountNumber: tenantEnv("VIETQR_ACCOUNT_NUMBER") || def.accountNumber,
   };
 }
 
-export function vietqrConfigured() {
-  const c = vietqrBank();
+export function vietqrConfigured(c: VietqrBankConfig) {
   return Boolean(c.shortCode && c.accountNumber && c.accountName);
 }
 
 export function buildVietqrPayUrl(
   order: { code: string; total: number },
-  cfg: VietqrBankConfig = vietqrBank(),
+  cfg: VietqrBankConfig,
 ): { ok: boolean; payUrl: string; addInfo: string; message: string } {
   if (!cfg.shortCode || !cfg.accountNumber || !cfg.accountName) {
     return { ok: false, payUrl: "", addInfo: order.code, message: "Chưa cấu hình tài khoản nhận VietQR" };
@@ -59,11 +60,11 @@ export function buildVietqrPayUrl(
   };
 }
 
-export function signVietqrPayload(raw: string, secret = process.env.VIETQR_WEBHOOK_SECRET || "") {
+export function signVietqrPayload(raw: string, secret = tenantEnv("VIETQR_WEBHOOK_SECRET")) {
   return createHmac("sha256", secret).update(raw).digest("hex");
 }
 
-export function verifyVietqr(raw: string, signature: string, secret = process.env.VIETQR_WEBHOOK_SECRET || "") {
+export function verifyVietqr(raw: string, signature: string, secret = tenantEnv("VIETQR_WEBHOOK_SECRET")) {
   if (!secret || !signature) return false;
   return safeEqual(signVietqrPayload(raw, secret), signature);
 }
@@ -115,7 +116,7 @@ export async function checkVietqrTransaction(
   order: { code: string; total: number },
   opts: { apiKey?: string; fetcher?: VietqrFetcher } = {},
 ): Promise<VietqrCheckResult> {
-  const apiKey = opts.apiKey ?? (process.env.SEPAY_API_KEY || "");
+  const apiKey = opts.apiKey ?? (tenantEnv("SEPAY_API_KEY"));
   if (!apiKey) return { ok: false, paid: false, message: "Chưa cấu hình SEPAY_API_KEY — không dò giao dịch được" };
   const doFetch = opts.fetcher ?? fetch;
   try {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tenantAppUrl } from "@/server/tenant-env";
 import { withTenantHandler } from "@/server/request-tenant";
 
 /**
@@ -8,7 +9,7 @@ import { withTenantHandler } from "@/server/request-tenant";
 async function getHandler(req: Request) {
   const url = new URL(req.url);
   const code = (url.searchParams.get("code") || "").trim();
-  const app = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const app = await tenantAppUrl();
   if (!code) return NextResponse.redirect(`${app}/thanh-toan?err=stripe`);
   return NextResponse.redirect(`${app}/dat-hang-thanh-cong?code=${encodeURIComponent(code)}`);
 }

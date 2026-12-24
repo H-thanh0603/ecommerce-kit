@@ -5,11 +5,12 @@
  * Lưu ý: bearer bắt buộc theo docs SePay nên không thể IP-allowlist — bù bằng constant-time compare.
  */
 
+import { tenantEnv } from "@/server/tenant-env";
 import { siteConfig } from "@/config/site";
 import { safeEqual } from "@/server/crypto-util";
 
 export function sepayConfigured() {
-  return Boolean(process.env.SEPAY_API_KEY);
+  return Boolean(tenantEnv("SEPAY_API_KEY"));
 }
 
 export function extractOrderCode(content: string): string | null {
@@ -31,7 +32,7 @@ export async function handleSepayWebhook(
 ): Promise<{ ok: boolean; message: string }> {
   if (!sepayConfigured()) return { ok: false, message: "Chưa cấu hình SEPAY_API_KEY" };
   const auth = headers.authorization || "";
-  const key = process.env.SEPAY_API_KEY || "";
+  const key = tenantEnv("SEPAY_API_KEY");
   if (!safeEqual(auth, `Apikey ${key}`) && !safeEqual(auth, `Bearer ${key}`)) {
     return { ok: false, message: "Sai API key" };
   }

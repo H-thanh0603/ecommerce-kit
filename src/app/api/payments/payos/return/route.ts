@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tenantAppUrl } from "@/server/tenant-env";
 import { withTenantHandler } from "@/server/request-tenant";
 
 /**
@@ -10,7 +11,7 @@ async function getHandler(req: Request) {
   const code = (url.searchParams.get("code") || "").trim();
   const status = (url.searchParams.get("status") || "").toUpperCase();
   const cancel = url.searchParams.get("cancel") === "true";
-  const app = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const app = await tenantAppUrl();
 
   if (cancel || status === "CANCELLED") {
     return NextResponse.redirect(`${app}/thanh-toan?err=payos_cancel`);

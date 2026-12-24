@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyMomoIpn } from "@/server/momo";
 import { orderCodeFromRef } from "@/lib/payment-ref";
+import { tenantAppUrl } from "@/server/tenant-env";
 import { prisma } from "@/server/db";
 import { markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { withTenantHandler } from "@/server/request-tenant";
@@ -11,7 +12,7 @@ async function getHandler(req: Request) {
   url.searchParams.forEach((v, k) => {
     query[k] = v;
   });
-  const app = process.env.APP_URL || "http://localhost:3000";
+  const app = await tenantAppUrl();
   const fail = (err: string) => NextResponse.redirect(`${app}/thanh-toan?err=${err}`);
   if (!verifyMomoIpn(query)) return fail("momo");
   const code = orderCodeFromRef(query.orderId);

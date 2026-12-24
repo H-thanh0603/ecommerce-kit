@@ -1,3 +1,4 @@
+import { tenantAppUrl, tenantEnv } from "@/server/tenant-env";
 import { createHmac } from "crypto";
 import { safeEqual } from "@/server/crypto-util";
 import { assertProdGateway } from "@/server/gateway-guard";
@@ -13,7 +14,7 @@ const MOMO_TIMEOUT_MS = 30_000;
  */
 
 export function momoConfigured() {
-  return Boolean(process.env.MOMO_PARTNER_CODE && process.env.MOMO_ACCESS_KEY && process.env.MOMO_SECRET_KEY);
+  return Boolean(tenantEnv("MOMO_PARTNER_CODE") && tenantEnv("MOMO_ACCESS_KEY") && tenantEnv("MOMO_SECRET_KEY"));
 }
 
 function hmacHex(secret: string, raw: string) {
@@ -45,10 +46,10 @@ export function signMomoCreate(p: {
 
 export async function buildMomoPayUrl(order: { code: string; total: number }): Promise<{ ok: boolean; payUrl?: string; message: string }> {
   if (!momoConfigured()) return { ok: false, message: "Chưa cấu hình MOMO_PARTNER_CODE / ACCESS_KEY / SECRET_KEY" };
-  const app = process.env.APP_URL || "http://localhost:3000";
+  const app = await tenantAppUrl();
   const body = {
-    partnerCode: process.env.MOMO_PARTNER_CODE!,
-    accessKey: process.env.MOMO_ACCESS_KEY!,
+    partnerCode: tenantEnv("MOMO_PARTNER_CODE"),
+    accessKey: tenantEnv("MOMO_ACCESS_KEY"),
     requestId: `${order.code}-${Date.now()}`,
     amount: String(order.total),
     orderId: paymentAttemptRef(order.code), // MoMo từ chối orderId trùng khi khách trả lại
@@ -59,7 +60,7 @@ export async function buildMomoPayUrl(order: { code: string; total: number }): P
     requestType: "captureWallet",
     extraData: "",
   };
-  const signature = signMomoCreate({ ...body, secretKey: process.env.MOMO_SECRET_KEY! });
+  const signature = signMomoCreate({ ...body, secretKey: tenantEnv("MOMO_SECRET_KEY") });
   try {
     const res = await fetch(momoApi(), {
       method: "POST",
@@ -78,11 +79,11 @@ export async function buildMomoPayUrl(order: { code: string; total: number }): P
 }
 
 export function verifyMomoIpn(data: Record<string, string | number>) {
-  const secret = process.env.MOMO_SECRET_KEY || "";
+  const secret = tenantEnv("MOMO_SECRET_KEY");
   if (!secret || !data.signature) return false;
   const s = (k: string) => String(data[k] ?? "");
   const raw =
-    `accessKey=${process.env.MOMO_ACCESS_KEY || ""}` +
+    `accessKey=${tenantEnv("MOMO_ACCESS_KEY")}` +
     `&amount=${s("amount")}&extraData=${s("extraData")}&message=${s("message")}` +
     `&orderId=${s("orderId")}&orderInfo=${s("orderInfo")}&orderType=${s("orderType")}` +
     `&partnerCode=${s("partnerCode")}&payType=${s("payType")}&requestId=${s("requestId")}` +
@@ -125,7 +126,7 @@ export function buildMomoRefund(input: MomoRefundInput) {
   if (!momoConfigured()) throw new Error("Chưa cấu hình MOMO_PARTNER_CODE / ACCESS_KEY / SECRET_KEY");
   const refundId = `${input.orderId}-refund-${Date.now()}`;
   const body = {
-    partnerCode: process.env.MOMO_PARTNER_CODE!,
+    partnerCode: tenantEnv("MOMO_PARTNER_CODE"),
     orderId: refundId,
     requestId: refundId,
     amount: String(Math.round(input.amount)),
@@ -134,9 +135,9 @@ export function buildMomoRefund(input: MomoRefundInput) {
     description: (input.description || `Hoan tien don ${input.orderId}`).slice(0, 100),
   };
   const raw =
-    `accessKey=${process.env.MOMO_ACCESS_KEY!}&amount=${body.amount}&description=${body.description}` +
+    `accessKey=${tenantEnv("MOMO_ACCESS_KEY")}&amount=${body.amount}&description=${body.description}` +
     `&orderId=${body.orderId}&partnerCode=${body.partnerCode}&requestId=${body.requestId}&transId=${body.transId}`;
-  const signature = hmacHex(process.env.MOMO_SECRET_KEY!, raw);
+  const signature = hmacHex(tenantEnv("MOMO_SECRET_KEY"), raw);
   return { ...body, signature };
 }
 

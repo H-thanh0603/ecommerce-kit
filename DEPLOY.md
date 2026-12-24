@@ -161,9 +161,7 @@ trong checklist team — **không commit key**.
       (seed `deleteMany()` toàn bảng = xóa sạch data prod; đổi password
       bằng cách tạo admin mới hoặc UPDATE SQL, không chạy seed)
 - [ ] `APP_URL` đúng domain (VNPay ReturnUrl/IPN ăn theo)
-      — Multi-tenant: mail link đã tự theo Host, nhưng **mỗi tenant bật
-      payment cần `APP_URL` riêng → phase sau resolve Host lúc tạo payment**
-      (vnpay/momo/sitemap/robots vẫn giữ `APP_URL` — YAGNI Task 7)
+      — Multi-tenant: `APP_URL` chỉ dùng cho shop gốc; shop tenant tự dùng domain của mình (§10)
 - [ ] `npx prisma migrate deploy` đã chạy (Docker tự chạy) + `npm run migrate:all`
       sau mỗi `git pull` khi có schema tenant (§10)
 - [ ] VNPay: `VNPAY_TMN_CODE/HASH_SECRET`, khai báo IPN
@@ -202,6 +200,14 @@ DB vẫn 1 instance.
   rồi đăng nhập `/platform` (tách session với admin từng shop).
 - **Backup:** `scripts/backup.sh` → `pg_dump -Fc` **toàn database** — đã đủ mọi
   schema (public + platform + tenant); restore 1 file bằng `pg_restore` (§5).
-- **Payment callback (VNPay/MoMo) vẫn dùng env `APP_URL`** — mỗi tenant bật
-  payment cần `APP_URL` riêng; resolve Host lúc tạo payment = phase sau
-  (YAGNI — mail link đã tự theo Host).
+- **Thanh toán từng shop:** ReturnUrl/IPN tự theo domain của shop. Mỗi shop có khóa riêng, đặt bằng
+  biến môi trường thêm hậu tố `__<SLUG VIẾT HOA>`:
+
+  ```bash
+  VNPAY_TMN_CODE__SHOPC=...
+  VNPAY_HASH_SECRET__SHOPC=...
+  ```
+
+  Áp dụng cho `VNPAY_*`, `MOMO_*`, `PAYOS_*`, `STRIPE_SECRET_KEY/WEBHOOK_SECRET`, `SEPAY_API_KEY`,
+  `VIETQR_*`, `GHN_TOKEN/SHOP_ID`. Shop chưa có khóa riêng thì cổng đó khóa (không mượn khóa shop gốc).
+  Khai báo IPN/webhook trên cổng theo domain từng shop: `https://<domain shop>/api/payments/<cổng>/...`.

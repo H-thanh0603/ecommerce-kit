@@ -1,3 +1,4 @@
+import { tenantEnv } from "@/server/tenant-env";
 import { createHmac } from "crypto";
 import { safeEqual } from "@/server/crypto-util";
 import { assertProdGateway } from "@/server/gateway-guard";
@@ -13,7 +14,7 @@ const PAY_URL_TTL_MS = 30 * 60_000;
  */
 
 export function vnpayConfigured() {
-  return Boolean(process.env.VNPAY_TMN_CODE && process.env.VNPAY_HASH_SECRET);
+  return Boolean(tenantEnv("VNPAY_TMN_CODE") && tenantEnv("VNPAY_HASH_SECRET"));
 }
 
 function vnpEncode(value: string) {
@@ -29,13 +30,13 @@ export function signVnpayParams(params: Record<string, string>, secret: string) 
   return createHmac("sha512", secret).update(Buffer.from(signData, "utf-8")).digest("hex");
 }
 
-export function buildVnpayUrl(order: { code: string; total: number }, ip = "127.0.0.1") {
+export function buildVnpayUrl(order: { code: string; total: number; appUrl?: string }, ip = "127.0.0.1") {
   if (!vnpayConfigured()) throw new Error("Chưa cấu hình VNPAY_TMN_CODE / VNPAY_HASH_SECRET");
-  const tmn = process.env.VNPAY_TMN_CODE!;
-  const secret = process.env.VNPAY_HASH_SECRET!;
+  const tmn = tenantEnv("VNPAY_TMN_CODE");
+  const secret = tenantEnv("VNPAY_HASH_SECRET");
   const payUrl = process.env.VNPAY_URL || "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
   assertProdGateway("VNPay", payUrl);
-  const app = process.env.APP_URL || "http://localhost:3000";
+  const app = order.appUrl || process.env.APP_URL || "http://localhost:3000";
   const now = new Date();
   const params: Record<string, string> = {
     vnp_Version: "2.1.0",
@@ -61,7 +62,7 @@ export function buildVnpayUrl(order: { code: string; total: number }, ip = "127.
 }
 
 export function verifyVnpay(query: Record<string, string>) {
-  const secret = process.env.VNPAY_HASH_SECRET || "";
+  const secret = tenantEnv("VNPAY_HASH_SECRET");
   const received = query.vnp_SecureHash || "";
   if (!received || !secret) return false;
   const params = { ...query };
@@ -131,8 +132,8 @@ export type VnpRefundInput = {
 /** Dựng request hoàn tiền VNPay (merchant_webapi) — pure để test chữ ký. */
 export function buildVnpayRefund(input: VnpRefundInput) {
   if (!vnpayConfigured()) throw new Error("Chưa cấu hình VNPAY_TMN_CODE / VNPAY_HASH_SECRET");
-  const tmn = process.env.VNPAY_TMN_CODE!;
-  const secret = process.env.VNPAY_HASH_SECRET!;
+  const tmn = tenantEnv("VNPAY_TMN_CODE");
+  const secret = tenantEnv("VNPAY_HASH_SECRET");
   const p = {
     vnp_RequestId: `${input.txnRef}-${Date.now()}`,
     vnp_Version: "2.1.0",

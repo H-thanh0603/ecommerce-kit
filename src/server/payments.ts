@@ -1,4 +1,5 @@
 import { getEffectiveSiteConfig } from "@/server/settings";
+import { tenantAppUrl } from "@/server/tenant-env";
 
 /**
  * Chỗ cắm cổng thanh toán.
@@ -53,19 +54,20 @@ const stubs: Record<string, PaymentProvider> = {
         ok: true,
         paymentStatus: "pending",
         message: "Chuyển cổng VNPay",
-        payUrl: buildVnpayUrl(order, order.ip),
+        payUrl: buildVnpayUrl({ ...order, appUrl: await tenantAppUrl() }, order.ip),
       };
     },
   },
   vietqr: {
     key: "vietqr",
     async charge(order) {
-      const { buildVietqrPayUrl, vietqrConfigured } = await import("@/server/vietqr");
-      if (!vietqrConfigured()) {
+      const { buildVietqrPayUrl, vietqrBank, vietqrConfigured } = await import("@/server/vietqr");
+      const bank = await vietqrBank();
+      if (!vietqrConfigured(bank)) {
         return { ok: false, paymentStatus: "failed", message: "Chưa cấu hình tài khoản nhận VietQR" };
       }
       // Không trả payUrl — tránh checkout redirect sang ảnh QR; QR hiển thị ở trang thành công.
-      const r = buildVietqrPayUrl(order);
+      const r = buildVietqrPayUrl(order, bank);
       return { ok: r.ok, paymentStatus: "pending", message: r.message };
     },
   },

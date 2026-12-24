@@ -18,14 +18,16 @@ export default async function SuccessPage({
     ? await prisma.order
         .findUnique({
           where: { code },
-          select: { code: true, total: true, paymentMethod: true, paymentStatus: true },
+          select: { code: true, total: true, paymentMethod: true, paymentStatus: true, status: true },
         })
         .catch(() => null)
     : null;
-  const showQr =
-    order && order.paymentMethod === "vietqr" && order.paymentStatus !== "paid"
-      ? buildVietqrPayUrl({ code: order.code, total: order.total })
+  // Đơn đã hủy thì không mời khách chuyển tiền nữa.
+  const bank =
+    order && order.paymentMethod === "vietqr" && order.paymentStatus !== "paid" && order.status !== "cancelled"
+      ? await vietqrBank()
       : null;
+  const showQr = order && bank ? buildVietqrPayUrl({ code: order.code, total: order.total }, bank) : null;
   if (!code) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center">
@@ -57,13 +59,13 @@ export default async function SuccessPage({
         Chuyển khoản thì ghi nội dung đúng mã đơn để đối soát nhanh. Theo dõi trạng thái tại{" "}
         <Link href="/tai-khoan" className="underline text-primary">đơn của tôi</Link>.
       </p>
-      {showQr && (
+      {showQr && bank && (
         <div className="mx-auto max-w-sm">
           <VietqrBox
             code={order!.code}
             total={order!.total}
             qrUrl={showQr.payUrl}
-            bank={vietqrBank()}
+            bank={bank}
           />
         </div>
       )}

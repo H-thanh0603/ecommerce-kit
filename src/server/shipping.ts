@@ -1,10 +1,11 @@
+import { tenantEnv } from "@/server/tenant-env";
 import { getEffectiveSiteConfig } from "@/server/settings";
 import { shippingFee } from "@/lib/format";
 
 export type ShipQuote = { fee: number; provider: "local" | "ghn"; eta?: string };
 
 export function ghnConfigured() {
-  return Boolean(process.env.GHN_TOKEN && process.env.GHN_SHOP_ID);
+  return Boolean(tenantEnv("GHN_TOKEN") && tenantEnv("GHN_SHOP_ID"));
 }
 
 /** Gateway GHN — default là host DEV của GHN; production PHẢI set GHN_BASE_URL thật. */
@@ -17,7 +18,7 @@ function assertNotDevGatewayInProd() {
   if (process.env.NODE_ENV !== "production") return;
   if (/dev-online|localhost|127\.0\.0\.1/i.test(ghnBaseUrl())) {
     throw new Error(
-      `GHN đang trỏ host dev (${ghnBaseUrl()}) — set GHN_BASE_URL=https://ngoai-te-api.ghn.vn (hoặc host production GHN) trước khi chạy production.`,
+      `GHN đang trỏ host dev (${ghnBaseUrl()}) — set GHN_BASE_URL=https://online-gateway.ghn.vn trước khi chạy production.`,
     );
   }
 }
@@ -36,8 +37,8 @@ export async function quoteShipping(opts: {
       const res = await fetch(`${ghnBaseUrl()}/shiip/public-api/v2/shipping-order/fee`, {
         method: "POST",
         headers: {
-          Token: process.env.GHN_TOKEN!,
-          ShopId: process.env.GHN_SHOP_ID!,
+          Token: tenantEnv("GHN_TOKEN"),
+          ShopId: tenantEnv("GHN_SHOP_ID"),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -91,8 +92,8 @@ export async function createGhnOrder(input: GhnCreateInput): Promise<GhnCreateRe
     const res = await fetch(`${ghnBaseUrl()}/shiip/public-api/v2/shipping-order/create`, {
       method: "POST",
       headers: {
-        Token: process.env.GHN_TOKEN!,
-        ShopId: process.env.GHN_SHOP_ID!,
+        Token: tenantEnv("GHN_TOKEN"),
+        ShopId: tenantEnv("GHN_SHOP_ID"),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
