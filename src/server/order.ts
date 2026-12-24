@@ -14,17 +14,17 @@ import { ORDER_TRANSITIONS, type CartItem, type OrderStatus } from "@/types";
 import { randomBytes } from "crypto";
 import type { Prisma } from "@prisma/client";
 
-function orderWhere(filter?: { email?: string; userId?: string; status?: string; q?: string }) {
+type OrderFilter = {
+  /** Giới hạn theo chủ đơn — dựng bằng `ownOrdersWhere(session)`. */
+  owner?: Prisma.OrderWhereInput;
+  status?: string;
+  q?: string;
+};
+
+function orderWhere(filter?: OrderFilter) {
   const and: Prisma.OrderWhereInput[] = [];
   if (filter?.status) and.push({ status: filter.status });
-  if (filter?.email || filter?.userId) {
-    and.push({
-      OR: [
-        ...(filter.email ? [{ email: filter.email }] : []),
-        ...(filter.userId ? [{ userId: filter.userId }] : []),
-      ],
-    });
-  }
+  if (filter?.owner) and.push(filter.owner);
   if (filter?.q) {
     const q = filter.q.trim();
     and.push({
@@ -40,12 +40,7 @@ function orderWhere(filter?: { email?: string; userId?: string; status?: string;
 }
 
 export async function listOrders(
-  filter?: {
-    email?: string;
-    userId?: string;
-    status?: string;
-    q?: string;
-  },
+  filter?: OrderFilter,
   opts?: { page?: number; pageSize?: number },
 ) {
   const paged = opts?.page != null || opts?.pageSize != null;
@@ -61,12 +56,7 @@ export async function listOrders(
 }
 
 /** Tổng số đơn khớp filter — dùng cùng opts phân trang của listOrders. */
-export async function countOrders(filter?: {
-  email?: string;
-  userId?: string;
-  status?: string;
-  q?: string;
-}) {
+export async function countOrders(filter?: OrderFilter) {
   return prisma.order.count({ where: orderWhere(filter) });
 }
 

@@ -85,6 +85,7 @@ describe("OAuth2 helper (Google & Facebook)", () => {
       memberTier: "dong",
       tokenVersion: 0,
       mfaEnabled: false,
+      emailVerifiedAt: new Date(),
     };
     const mfaAdmin: OAuthUserRecord = {
       id: "u-admin",
@@ -95,12 +96,14 @@ describe("OAuth2 helper (Google & Facebook)", () => {
       memberTier: "dong",
       tokenVersion: 2,
       mfaEnabled: true,
+      emailVerifiedAt: null,
     };
     const createCustomer = vi.fn(async () => createdUser);
     const store: OAuthUserStore = {
       findByEmail: async (email) => (email === "admin@example.com" ? mfaAdmin : null),
       createCustomer,
       isMfaFeatureOn: async () => true,
+      claimUnverified: async () => createdUser,
     };
 
     const rNew = await resolveOAuthUser(
@@ -123,5 +126,23 @@ describe("OAuth2 helper (Google & Facebook)", () => {
       store,
     );
     expect(rUnverified).toEqual({ ok: false, error: "oauth_email_unverified" });
+  });
+
+  it("thu hồi mật khẩu cũ khi OAuth vào tài khoản khách chưa xác minh email, không đụng nhân viên", async () => {
+    const base: OAuthUserRecord = {
+      id: "u1", name: "Lan", email: "lan@example.com", role: "customer", points: 0,
+      memberTier: "dong", tokenVersion: 0, mfaEnabled: false, emailVerifiedAt: null,
+    };
+    const claimUnverified = vi.fn(async () => ({ ...base, tokenVersion: 1, emailVerifiedAt: new Date() }));
+    const run = (user: OAuthUserRecord) =>
+      resolveOAuthUser(
+        { provider: "google", providerId: "1", email: user.email, name: "Lan", emailVerified: true },
+        { findByEmail: async () => user, createCustomer: async () => user, isMfaFeatureOn: async () => false, claimUnverified },
+      );
+    expect(await run(base)).toMatchObject({ ok: true, user: { tokenVersion: 1 } });
+    expect(claimUnverified).toHaveBeenCalledTimes(1);
+    await run({ ...base, emailVerifiedAt: new Date() });
+    await run({ ...base, role: "cskh" });
+    expect(claimUnverified).toHaveBeenCalledTimes(1);
   });
 });

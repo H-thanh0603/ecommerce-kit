@@ -21,6 +21,8 @@ export default function AccountPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [member, setMember] = useState<{ points: number; tierLabel: string } | null>(null);
+  const [unverified, setUnverified] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState("");
   const [dataMsg, setDataMsg] = useState("");
   const [dataPending, setDataPending] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -30,13 +32,26 @@ export default function AccountPage() {
     if (!user) return;
     fetch("/api/orders")
       .then((r) => r.json())
-      .then((d) => setOrders(d.orders || []))
+      .then((d) => {
+        setOrders(d.orders || []);
+        setUnverified(d.emailVerified === false);
+      })
       .catch(() => setOrders([]));
     fetch("/api/member")
       .then((r) => r.json())
       .then((d) => setMember(d.member))
       .catch(() => {});
   }, [user]);
+
+  const sendVerify = async () => {
+    setVerifyMsg("Đang gửi…");
+    try {
+      const res = await fetch("/api/auth/verify-email", { method: "POST" });
+      setVerifyMsg((await res.json()).message);
+    } catch {
+      setVerifyMsg("Lỗi mạng — thử lại sau");
+    }
+  };
 
   const exportData = async () => {
     if (dataPending) return;
@@ -65,7 +80,11 @@ export default function AccountPage() {
     setDataPending(true);
     setDataMsg("");
     try {
-      const res = await fetch("/api/account", { method: "DELETE" });
+      const res = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: confirmText }),
+      });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         throw new Error(d.message || "err");
@@ -114,6 +133,16 @@ export default function AccountPage() {
           </button>
         </div>
       </div>
+
+      {unverified && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4 text-sm">
+          <p>Xác minh email để xem cả những đơn bạn đã đặt khi chưa đăng nhập.</p>
+          <button type="button" onClick={sendVerify} className="rounded-full border border-line px-4 py-2">
+            Gửi link xác minh
+          </button>
+          <p role="status" aria-live="polite" className="w-full text-muted empty:hidden">{verifyMsg}</p>
+        </div>
+      )}
 
       <h2 className="mt-10 font-medium">Đơn gần đây</h2>
       <ul className="mt-4 space-y-3">

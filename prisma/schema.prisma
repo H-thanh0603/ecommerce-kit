@@ -12,6 +12,8 @@ model User {
   email        String             @unique
   name         String
   passwordHash String
+  /// Chủ email đã xác minh (link mail / reset mật khẩu / OAuth) — mở quyền xem đơn vãng lai cùng email.
+  emailVerifiedAt DateTime?
   role         String             @default("customer")
   /// Bump khi đổi mật khẩu / reset — JWT cũ mang tv cũ bị từ chối (revoke).
   tokenVersion Int                @default(0)

@@ -44,10 +44,16 @@ describe("invoice VAT", () => {
   });
 
   it("canViewInvoice: chỉ admin hoặc chủ đơn xem được (chống IDOR)", () => {
-    expect(canViewInvoice(null, "khach@kit.vn")).toBe(false);
-    expect(canViewInvoice({ email: "khac@kit.vn", role: "customer" }, "khach@kit.vn")).toBe(false);
-    expect(canViewInvoice({ email: "Khach@Kit.vn", role: "customer" }, "khach@kit.vn")).toBe(true);
-    expect(canViewInvoice({ email: "admin@x.vn", role: "admin" }, "khach@kit.vn")).toBe(true);
+    const guest = { userId: null, email: "khach@kit.vn" };
+    const customer = { id: "u1", email: "Khach@Kit.vn", role: "customer" as const };
+    expect(canViewInvoice(null, guest)).toBe(false);
+    expect(canViewInvoice({ ...customer, email: "khac@kit.vn", emailVerified: true }, guest)).toBe(false);
+    // Trùng email nhưng chưa xác minh → không đủ (ai cũng đăng ký được bằng email người khác).
+    expect(canViewInvoice(customer, guest)).toBe(false);
+    expect(canViewInvoice({ ...customer, emailVerified: true }, guest)).toBe(true);
+    expect(canViewInvoice(customer, { userId: "u1", email: "khac@kit.vn" })).toBe(true);
+    expect(canViewInvoice({ ...customer, emailVerified: true }, { userId: "u2", email: "khach@kit.vn" })).toBe(false);
+    expect(canViewInvoice({ id: "a", email: "admin@x.vn", role: "admin" }, guest)).toBe(true);
   });
 
   it("thuế suất tuỳ chọn 8%", async () => {

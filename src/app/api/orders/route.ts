@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createOrder, listOrders } from "@/server/commerce";
 import { getSession } from "@/server/auth";
+import { ownOrdersWhere } from "@/server/email-verification";
 import { isFeatureOn } from "@/server/settings";
 import { clientKey, rateLimit } from "@/server/rate-limit";
 import { withTenantHandler } from "@/server/request-tenant";
@@ -53,8 +54,8 @@ async function getHandler(req: Request) {
   const orders =
     session.role === "admin"
       ? await listOrders(undefined, { page, pageSize: 50 })
-      : await listOrders({ email: session.email, userId: session.id }, { page, pageSize: 50 });
-  return NextResponse.json({ orders });
+      : await listOrders({ owner: ownOrdersWhere(session) }, { page, pageSize: 50 });
+  return NextResponse.json({ orders, emailVerified: Boolean(session.emailVerified) });
 }
 
 async function postHandler(req: Request) {

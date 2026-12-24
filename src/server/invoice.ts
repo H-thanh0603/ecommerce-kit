@@ -1,5 +1,7 @@
 import { prisma } from "@/server/db";
 import { toOrder } from "@/server/map";
+import { ownsOrder } from "@/server/email-verification";
+import type { SessionPayload } from "@/server/session";
 import { Prisma } from "@prisma/client";
 
 export async function issueInvoice(orderId: string, buyerTax = "", opts?: { buyerAddress?: string; taxRate?: number }) {
@@ -49,17 +51,17 @@ export async function getInvoiceByOrder(orderId: string) {
 export async function getInvoiceByNumber(number: string) {
   const inv = await prisma.invoice.findUnique({ where: { number }, include: { order: { include: { items: true } } } });
   if (!inv) return null;
-  return { invoice: inv, order: toOrder(inv.order) };
+  return { invoice: inv, order: toOrder(inv.order), owner: { userId: inv.order.userId, email: inv.order.email } };
 }
 
-/** Chống IDOR: chỉ admin hoặc chủ đơn (đúng email) xem được hóa đơn. */
+/** Chống IDOR: chỉ admin hoặc chủ đơn xem được. Số hóa đơn tuần tự nên khớp email chưa xác minh là KHÔNG đủ. */
 export function canViewInvoice(
-  session: { email: string; role: string } | null | undefined,
-  orderEmail: string,
+  session: Pick<SessionPayload, "id" | "email" | "role" | "emailVerified"> | null | undefined,
+  order: { userId: string | null; email: string },
 ): boolean {
   if (!session) return false;
   if (session.role === "admin") return true;
-  return session.email.toLowerCase() === orderEmail.toLowerCase();
+  return ownsOrder(session, order);
 }
 
 export async function listInvoices() {

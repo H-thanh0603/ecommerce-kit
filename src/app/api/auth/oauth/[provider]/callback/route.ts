@@ -18,6 +18,21 @@ import { resolveTrustedBaseUrl, withTenantHandler } from "@/server/request-tenan
 import { isFeatureOn } from "@/server/settings";
 import { getTenantSchema } from "@/server/tenant-context";
 
+const userSelect = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  points: true,
+  memberTier: true,
+  tokenVersion: true,
+  mfaEnabled: true,
+  emailVerifiedAt: true,
+} as const;
+
+/** Mật khẩu ngẫu nhiên không đoán được — chỉ đăng nhập qua OAuth hoặc đặt lại mật khẩu. */
+const unusablePassword = () => hashPassword(randomBytes(32).toString("hex"));
+
 async function getHandler(req: Request, { params }: { params: Promise<{ provider: string }> }) {
   if (!(await rateLimit(clientKey(req, "oauth-cb"), 30, 60_000)).ok) {
     return NextResponse.json({ message: "Quá nhiều yêu cầu" }, { status: 429 });
@@ -58,34 +73,20 @@ async function getHandler(req: Request, { params }: { params: Promise<{ provider
     findByEmail: (email) =>
       prisma.user.findUnique({
         where: { email },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          points: true,
-          memberTier: true,
-          tokenVersion: true,
-          mfaEnabled: true,
-        },
+        select: userSelect,
       }),
     createCustomer: async ({ name, email }) => {
-      // Mật khẩu ngẫu nhiên không đoán được — tài khoản OAuth chỉ đăng nhập qua OAuth hoặc reset password.
-      const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
       return prisma.user.create({
-        data: { name, email, passwordHash, role: "customer" },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          points: true,
-          memberTier: true,
-          tokenVersion: true,
-          mfaEnabled: true,
-        },
+        data: { name, email, passwordHash: await unusablePassword(), role: "customer", emailVerifiedAt: new Date() },
+        select: userSelect,
       });
     },
+    claimUnverified: async (id) =>
+      prisma.user.update({
+        where: { id },
+        data: { passwordHash: await unusablePassword(), tokenVersion: { increment: 1 }, emailVerifiedAt: new Date() },
+        select: userSelect,
+      }),
     isMfaFeatureOn: () => isFeatureOn("mfa"),
   });
 

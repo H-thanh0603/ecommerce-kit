@@ -139,6 +139,15 @@ export async function mailPasswordReset(to: string, url: string) {
   await sendMail(to, `[${brand}] Đặt lại mật khẩu`, `Link (15 phút): ${url}`);
 }
 
+export async function mailVerifyEmail(to: string, url: string) {
+  const brand = await effectiveBrandName();
+  await sendMail(
+    to,
+    `[${brand}] Xác minh email`,
+    `Bấm link để xác minh email (24 giờ): ${url}\nNếu bạn không tạo tài khoản, hãy bỏ qua mail này.`,
+  );
+}
+
 export async function listMailLog(take = 50) {
   return prisma.mailLog.findMany({ orderBy: { createdAt: "desc" }, take });
 }

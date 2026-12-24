@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listReturns, requestReturn, resolveReturn } from "@/server/returns";
 import { getSession, requireAdmin } from "@/server/auth";
+import { ownOrdersWhere } from "@/server/email-verification";
 import { prisma } from "@/server/db";
 import { withTenantHandler } from "@/server/request-tenant";
 import { publicError } from "@/server/errors";
@@ -35,7 +36,7 @@ async function getHandler(req: Request) {
   const rows = await prisma.returnRequest.findMany({
     where: {
       ...(status ? { status } : {}),
-      order: { OR: [{ userId: session.id }, { email: session.email }] },
+      order: ownOrdersWhere(session),
     },
     orderBy: { createdAt: "desc" },
     include: { order: { select: { code: true } } },

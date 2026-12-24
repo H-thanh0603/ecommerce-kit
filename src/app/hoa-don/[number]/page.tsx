@@ -12,7 +12,7 @@ export default async function InvoicePrint({ params }: { params: Promise<{ numbe
   const data = await getInvoiceByNumber(decodeURIComponent(number));
   if (!data) notFound();
   const session = await getSession();
-  if (!canViewInvoice(session, data.order.email)) notFound();
+  if (!canViewInvoice(session, data.owner)) notFound();
   const site = await getEffectiveSiteConfig().catch(() => null);
   const cur = site?.currency ?? siteConfig.currency;
   const { invoice, order } = data;

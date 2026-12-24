@@ -224,12 +224,15 @@ export type OAuthUserRecord = {
   memberTier: string;
   tokenVersion: number;
   mfaEnabled: boolean;
+  emailVerifiedAt: Date | null;
 };
 
 export type OAuthUserStore = {
   findByEmail: (email: string) => Promise<OAuthUserRecord | null>;
   createCustomer: (data: { name: string; email: string }) => Promise<OAuthUserRecord>;
   isMfaFeatureOn: () => Promise<boolean>;
+  /** Nhà cung cấp OAuth đã chứng minh chủ email: đánh dấu xác minh + thu hồi mật khẩu/phiên cũ. */
+  claimUnverified: (id: string) => Promise<OAuthUserRecord>;
 };
 
 /**
@@ -246,6 +249,10 @@ export async function resolveOAuthUser(
   if (existing) {
     if (existing.mfaEnabled && (await store.isMfaFeatureOn())) {
       return { ok: false, error: "oauth_mfa_required" };
+    }
+    // Chống chiếm tài khoản trước (pre-hijack): kẻ khác có thể đã đăng ký sẵn bằng email này và còn giữ mật khẩu.
+    if (existing.role === "customer" && !existing.emailVerifiedAt) {
+      return { ok: true, user: await store.claimUnverified(existing.id), created: false };
     }
     return { ok: true, user: existing, created: false };
   }

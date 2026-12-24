@@ -47,14 +47,14 @@ describe("task7: pagination", () => {
         ids.push(o.id);
       }
       // Filter theo email duy nhất → tập 3 đơn, không phụ thuộc số đơn toàn cục.
-      const full = await listOrders({ email });
+      const full = await listOrders({ owner: { email } });
       expect(full).toHaveLength(3);
-      const p1 = await listOrders({ email }, { page: 1, pageSize: 2 });
+      const p1 = await listOrders({ owner: { email } }, { page: 1, pageSize: 2 });
       expect(p1.map((o) => o.id)).toEqual(full.slice(0, 2).map((o) => o.id));
-      const p2 = await listOrders({ email }, { page: 2, pageSize: 2 });
+      const p2 = await listOrders({ owner: { email } }, { page: 2, pageSize: 2 });
       expect(p2.map((o) => o.id)).toEqual(full.slice(2, 4).map((o) => o.id));
       // backward-compat: không opts trả hết tập filter
-      expect((await listOrders({ email })).length).toBe(3);
+      expect((await listOrders({ owner: { email } })).length).toBe(3);
     } finally {
       await prisma.orderItem.deleteMany({ where: { orderId: { in: ids } } });
       await prisma.order.deleteMany({ where: { id: { in: ids } } });

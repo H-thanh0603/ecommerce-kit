@@ -25,13 +25,13 @@ export async function getSession(): Promise<SessionPayload | null> {
   try {
     const user = await prisma.user.findUnique({
       where: { id: session.id },
-      select: { tokenVersion: true, role: true, email: true },
+      select: { tokenVersion: true, role: true, email: true, emailVerifiedAt: true },
     });
     if (!user) return null;
     if ((session.tokenVersion ?? 0) !== user.tokenVersion) return null;
     // Role luôn lấy từ DB — hạ quyền admin có hiệu lực ngay, không chờ JWT hết hạn.
     const role = user.role === "admin" || isStaffRole(user.role) ? user.role : "customer";
-    return { ...session, role: role as SessionPayload["role"], email: user.email };
+    return { ...session, role: role as SessionPayload["role"], email: user.email, emailVerified: Boolean(user.emailVerifiedAt) };
   } catch {
     // Fail-closed: DB lỗi → từ chối phiên (JWT có thể đã bị revoke qua tokenVersion).
     // Chỉ dev (DB đang khởi động) được fallback tin chữ ký JWT.
@@ -87,6 +87,14 @@ export async function registerUser(name: string, email: string, password: string
     tenantSlug: getTenantSchema(),
   };
   await setSessionCookie(session);
+  let host: string | null = null;
+  try {
+    host = (await headers()).get("host");
+  } catch {
+    /* ngoài request context (script/test) → fallback APP_URL */
+  }
+  const { sendVerificationMail } = await import("@/server/email-verification");
+  await sendVerificationMail(user, await resolveTrustedBaseUrl(host)).catch(() => {});
   return { ok: true as const, message: "Tạo tài khoản thành công", user: session };
 }
 
@@ -279,6 +287,8 @@ export async function resetPassword(email: string, token: string, password: stri
       where: { id: user.id },
       data: {
         passwordHash: await hashPassword(password),
+        // Mở được link trong hộp thư = sở hữu email.
+        emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
         // Bump tokenVersion → mọi session JWT cũ bị revoke ngay (Q26).
         tokenVersion: { increment: 1 },
       },

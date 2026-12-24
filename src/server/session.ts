@@ -8,9 +8,11 @@ export type SessionPayload = UserSession & {
   id: string;
   tokenVersion?: number;
   tenantSlug?: string;
+  /** Chỉ có khi đọc qua getSession() (đối chiếu DB) — không nằm trong JWT. */
+  emailVerified?: boolean;
 };
 
-function secret() {
+export function authSecret() {
   const raw = process.env.AUTH_SECRET;
   if (!raw || raw === "dev-only-change-me" || raw === "doi-thanh-chuoi-ngau-nhien-khi-clone") {
     if (process.env.NODE_ENV === "production") {
@@ -32,13 +34,13 @@ export async function signSession(user: SessionPayload) {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("14d")
-    .sign(secret());
+    .sign(authSecret());
 }
 
 export async function readSessionToken(token: string | undefined): Promise<SessionPayload | null> {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret());
+    const { payload } = await jwtVerify(token, authSecret());
     if (!payload.email || !payload.role || !payload.id) return null;
     return {
       id: String(payload.id),
