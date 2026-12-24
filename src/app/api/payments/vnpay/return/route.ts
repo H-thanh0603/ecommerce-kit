@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyVnpay } from "@/server/vnpay";
 import { prisma } from "@/server/db";
+import { markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { withTenantHandler } from "@/server/request-tenant";
 
 async function getHandler(req: Request) {
@@ -18,14 +19,15 @@ async function getHandler(req: Request) {
   const amount = Math.floor(Number(query.vnp_Amount || "0") / 100);
   if (amount !== order.total) return fail("amount");
   const ok = query.vnp_ResponseCode === "00";
-  if (order.paymentStatus !== "paid") {
-    // Guard `not: "paid"` — IPN song song đã chốt paid thì return không ghi đè paymentRef.
-    await prisma.order.updateMany({
-      where: { code, paymentStatus: { not: "paid" } },
-      data: { paymentStatus: ok ? "paid" : "failed", paymentRef: ok ? query.vnp_TransactionNo || order.paymentRef : order.paymentRef },
-    });
+  if (!ok) {
+    await markPaymentFailed(code);
+    return fail("failed");
   }
-  if (!ok) return fail("failed");
+  await settleOrderPaid(code, {
+    gateway: "vnpay",
+    ref: query.vnp_TransactionNo,
+    message: "VNPay: khách quay lại, đã nhận tiền",
+  });
   return NextResponse.redirect(`${app}/dat-hang-thanh-cong?code=${code}`);
 }
 

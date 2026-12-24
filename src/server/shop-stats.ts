@@ -120,11 +120,25 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
   };
 }
 
+/** Email nhận cảnh báo vận hành: shop gốc = ADMIN_EMAIL; shop tenant = admin của chính shop đó. */
+export async function shopAlertEmail(): Promise<string> {
+  const { getTenantSchema } = await import("@/server/tenant-context");
+  if (getTenantSchema() !== "public") {
+    const owner = await prisma.user.findFirst({
+      where: { role: "admin" },
+      orderBy: { createdAt: "asc" },
+      select: { email: true },
+    });
+    if (owner) return owner.email;
+  }
+  return process.env.ADMIN_EMAIL || (await import("@/config/site")).siteConfig.admin.email;
+}
+
 /** Mail cho admin khi tồn chạm ngưỡng — mỗi SKU 1 mail/ngày (chống spam). */
 export async function alertLowStock(items: Array<{ productId: string; skuId?: string }>) {
   try {
     if (!items.length) return;
-    const admin = process.env.ADMIN_EMAIL || (await import("@/config/site")).siteConfig.admin.email;
+    const admin = await shopAlertEmail();
     const startDay = vnMidnightUtc(new Date());
     // Gộp N+1 query thành batch: 1 findMany SKU + 1 findMany Product + 1 findMany MailLog.
     const skuIds = [...new Set(items.filter((i) => i.skuId).map((i) => i.skuId as string))];

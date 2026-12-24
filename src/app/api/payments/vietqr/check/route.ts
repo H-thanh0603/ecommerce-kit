@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkVietqrTransaction } from "@/server/vietqr";
-import { logOrderEventByCode } from "@/server/order-events";
+import { settleOrderPaid } from "@/server/payment-settle";
 import { prisma } from "@/server/db";
 import { withTenantHandler } from "@/server/request-tenant";
 import { getSession } from "@/server/auth";
@@ -55,16 +55,10 @@ export const POST = withTenantHandler(async (req: Request) => {
   }
   const r = await checkVietqrTransaction({ code: order.code, total: order.total });
   if (r.ok && r.paid) {
-    // Chốt paid trong 1 transaction; where chặn sửa đè nếu webhook đã kịp ghi.
-    await prisma.$transaction(async (tx) => {
-      await tx.order.updateMany({
-        where: { code, paymentStatus: { not: "paid" } },
-        data: { paymentStatus: "paid" },
-      });
+    await settleOrderPaid(code, {
+      gateway: "vietqr",
+      message: "VietQR: khách xác nhận đã chuyển khoản, dò thấy giao dịch",
     });
-    await logOrderEventByCode(code, "payment", "VietQR: khách xác nhận đã chuyển khoản, dò thấy giao dịch");
-    const { dispatchWebhooks } = await import("@/server/webhooks");
-    await dispatchWebhooks("order.paid", { code, gateway: "vietqr" });
   }
   return NextResponse.json(r);
 });

@@ -21,12 +21,12 @@ export function extractOrderCode(content: string): string | null {
 
 export type SepayStore = {
   findOrder: (code: string) => Promise<{ code: string; total: number; paymentStatus: string; paymentMethod: string } | null>;
-  markPaid: (code: string) => Promise<void>;
+  markPaid: (code: string, ref?: string) => Promise<void>;
 };
 
 export async function handleSepayWebhook(
   headers: { authorization?: string },
-  body: { content?: string; transferAmount?: number; code?: string },
+  body: { content?: string; transferAmount?: number; code?: string; referenceCode?: string },
   store: SepayStore,
 ): Promise<{ ok: boolean; message: string }> {
   if (!sepayConfigured()) return { ok: false, message: "Chưa cấu hình SEPAY_API_KEY" };
@@ -43,6 +43,6 @@ export async function handleSepayWebhook(
   if (Number(body.transferAmount || 0) < order.total) {
     return { ok: true, message: `Bỏ qua: CK ${body.transferAmount} < tổng ${order.total}` };
   }
-  await store.markPaid(code);
+  await store.markPaid(code, String(body.referenceCode || ""));
   return { ok: true, message: `Đã gạch đơn ${code}` };
 }

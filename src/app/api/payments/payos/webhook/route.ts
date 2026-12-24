@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { handlePayosWebhook } from "@/server/payos";
-import { logOrderEventByCode } from "@/server/order-events";
-import { prisma } from "@/server/db";
+import { findPayableOrder, flagDuplicatePayment, settleOrderPaid } from "@/server/payment-settle";
 import { rateLimit, clientKey } from "@/server/rate-limit";
 import { resolveTenant, withDefaultTenant, wireTenantLookup } from "@/server/tenant";
 import { runWithTenant } from "@/server/tenant-context";
@@ -18,23 +17,13 @@ export async function POST(req: Request) {
 
   const result = await run(async () => {
     const body = await req.json().catch(() => ({}));
-    let updatedCount = 0;
     const r = await handlePayosWebhook(body, {
-      findOrder: async (code) =>
-        prisma.order.findUnique({ where: { code }, select: { code: true, total: true, paymentStatus: true } }),
+      findOrder: findPayableOrder,
       markPaid: async (code, ref) => {
-        const res = await prisma.order.updateMany({
-          where: { code, paymentStatus: { not: "paid" } },
-          data: { paymentStatus: "paid", paymentRef: ref },
-        });
-        updatedCount = res.count;
+        await settleOrderPaid(code, { gateway: "payos", ref, message: "PayOS webhook: đã nhận tiền" });
       },
     });
-    if (r.ok && r.paid && r.orderCode && updatedCount > 0) {
-      await logOrderEventByCode(r.orderCode, "payment", `PayOS webhook: ${r.message}`);
-      const { dispatchWebhooks } = await import("@/server/webhooks");
-      await dispatchWebhooks("order.paid", { code: r.orderCode, gateway: "payos" });
-    }
+    if (r.alreadyPaid && r.orderCode) await flagDuplicatePayment(r.orderCode, { gateway: "payos", ref: r.ref });
     return r;
   });
 

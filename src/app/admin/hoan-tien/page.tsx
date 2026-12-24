@@ -15,6 +15,14 @@ type Refund = {
   order: { code: string; customer: string };
 };
 
+const METHOD: Record<string, string> = { bank: "Chuyển khoản", vnpay: "VNPay", momo: "MoMo", cash: "Tiền mặt" };
+const STATUS: Record<string, string> = {
+  pending: "Chờ hoàn",
+  processing: "Chờ đối chiếu với cổng",
+  completed: "Đã hoàn",
+  failed: "Đã hủy phiếu",
+};
+
 export default function AdminRefunds() {
   const [rows, setRows] = useState<Refund[]>([]);
   const [code, setCode] = useState("");
@@ -44,16 +52,18 @@ export default function AdminRefunds() {
     if (j.ok) {
       setCode("");
       setAmount("");
-      load();
     }
+    load();
   }
 
-  async function act(id: string, action: "complete" | "fail") {
-    await fetch("/api/admin/refunds", {
+  async function act(id: string, action: "complete" | "fail" | "execute") {
+    const res = await fetch("/api/admin/refunds", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, id }),
     });
+    const j = await res.json().catch(() => null);
+    setMsg(j?.message || (res.ok ? "Đã cập nhật phiếu" : "Thất bại"));
     load();
   }
 
@@ -91,10 +101,20 @@ export default function AdminRefunds() {
         {rows.map((r) => (
           <li key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-white px-4 py-3">
             <span>
-              <b>{r.order.code}</b> · {money(r.amount)} · {r.method} · {r.status}
+              <b>{r.order.code}</b> · {money(r.amount)} · {METHOD[r.method] || r.method} · {STATUS[r.status] || r.status}
+              {r.note && <span className="mt-0.5 block text-xs text-muted">{r.note}</span>}
             </span>
-            {r.status === "pending" && (
-              <span className="flex gap-2">
+            {(r.status === "pending" || r.status === "processing") && (
+              <span className="flex shrink-0 gap-2">
+                {r.status === "pending" && (r.method === "vnpay" || r.method === "momo") && (
+                  <button
+                    type="button"
+                    onClick={() => confirm(`Hoàn ${money(r.amount)} cho đơn ${r.order.code} qua ${METHOD[r.method]}?`) && act(r.id, "execute")}
+                    className={btnPrimary}
+                  >
+                    Hoàn qua cổng
+                  </button>
+                )}
                 <button type="button" onClick={() => act(r.id, "complete")} className={btnPrimary}>
                   Đã hoàn
                 </button>

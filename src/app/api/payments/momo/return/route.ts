@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyMomoIpn } from "@/server/momo";
 import { prisma } from "@/server/db";
+import { markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { withTenantHandler } from "@/server/request-tenant";
 
 async function getHandler(req: Request) {
@@ -17,13 +18,11 @@ async function getHandler(req: Request) {
   if (!order) return fail("notfound");
   if (Number(query.amount) !== order.total) return fail("amount");
   const ok = query.resultCode === "0";
-  if (order.paymentStatus !== "paid") {
-    await prisma.order.updateMany({
-      where: { code },
-      data: { paymentStatus: ok ? "paid" : "failed", paymentRef: ok ? query.transId || order.paymentRef : order.paymentRef },
-    });
+  if (!ok) {
+    await markPaymentFailed(code);
+    return fail("failed");
   }
-  if (!ok) return fail("failed");
+  await settleOrderPaid(code, { gateway: "momo", ref: query.transId, message: "MoMo: khách quay lại, đã nhận tiền" });
   return NextResponse.redirect(`${app}/dat-hang-thanh-cong?code=${code}`);
 }
 

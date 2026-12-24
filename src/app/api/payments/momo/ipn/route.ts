@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleMomoIpn } from "@/server/momo";
-import { logOrderEventByCode } from "@/server/order-events";
-import { prisma } from "@/server/db";
+import { findPayableOrder, flagDuplicatePayment, markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { rateLimit, clientKey } from "@/server/rate-limit";
 import { resolveTenant, withDefaultTenant, wireTenantLookup } from "@/server/tenant";
 import { runWithTenant } from "@/server/tenant-context";
@@ -19,25 +18,14 @@ export async function POST(req: Request) {
   const result = await run(async () => {
     const data = await req.json().catch(() => ({}));
     const r = await handleMomoIpn(data, {
-      findOrder: async (code) =>
-        prisma.order.findUnique({ where: { code }, select: { code: true, total: true, paymentStatus: true } }),
+      findOrder: findPayableOrder,
       markPaid: async (code, transId) => {
-        // where chặn ghi đè nếu return/webhook đã kịp chốt paid (nhất quán với vietqr).
-        await prisma.order.updateMany({
-          where: { code, paymentStatus: { not: "paid" } },
-          data: { paymentStatus: "paid", paymentRef: transId || String(data.transId || "") },
-        });
+        await settleOrderPaid(code, { gateway: "momo", ref: transId, message: "MoMo IPN: đã nhận tiền" });
       },
-      markFailed: async (code) => {
-        await prisma.order.updateMany({ where: { code }, data: { paymentStatus: "failed" } });
-      },
+      markFailed: markPaymentFailed,
     });
-    if (r.ok && !r.alreadyPaid) {
-      await logOrderEventByCode(String(data.orderId || ""), "payment", `MoMo IPN: ${r.message}`);
-      if (Number(data.resultCode) === 0) {
-        const { dispatchWebhooks } = await import("@/server/webhooks");
-        await dispatchWebhooks("order.paid", { code: String(data.orderId || ""), gateway: "momo" });
-      }
+    if (r.alreadyPaid && r.orderCode && Number(data.resultCode) === 0) {
+      await flagDuplicatePayment(r.orderCode, { gateway: "momo", ref: String(data.transId || "") });
     }
     return r;
   });

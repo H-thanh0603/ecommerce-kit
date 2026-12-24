@@ -5,6 +5,7 @@ import { processPayment } from "@/server/payments";
 import { onOrderCreated, onOrderStatusChanged } from "@/server/events";
 import { assertCouponTx } from "@/server/coupon";
 import { consumeGiftTx } from "@/server/giftcard";
+import { openRefundTx } from "@/server/refunds";
 import { quoteOrder } from "@/server/pricing";
 import { isFeatureOn } from "@/server/settings";
 import { defaultWarehouse } from "@/server/warehouse";
@@ -148,6 +149,11 @@ export async function updateOrderStatus(
       }
       transitioned = true;
       await cancelOrderReversalTx(tx, id);
+      const paid = await tx.order.findUnique({
+        where: { id },
+        select: { id: true, total: true, paymentMethod: true, paymentStatus: true },
+      });
+      if (paid?.paymentStatus === "paid") await openRefundTx(tx, paid, "Hủy đơn đã thanh toán");
       return tx.order.findUnique({ where: { id }, include: { items: true } });
     });
   } else if (status === "completed") {

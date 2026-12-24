@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/server/auth";
-import { createRefund, executeGatewayRefund, listRefunds, setRefundStatus } from "@/server/refunds";
-import { prisma } from "@/server/db";
+import { createRefund, executePendingRefund, listRefunds, setRefundStatus } from "@/server/refunds";
 import { withTenantHandler } from "@/server/request-tenant";
 
 async function getHandler(req: Request) {
@@ -31,6 +30,20 @@ async function postHandler(req: Request) {
       });
       return NextResponse.json({ ok: true, status: r.status });
     }
+    if (body.action === "execute") {
+      const id = String(body.id || "");
+      const exec = await executePendingRefund(id, admin.email);
+      await logAudit({
+        actorId: admin.id,
+        actorEmail: admin.email,
+        action: "refund.execute",
+        entity: "Refund",
+        entityId: id,
+        after: exec,
+        ip,
+      });
+      return NextResponse.json(exec, { status: exec.ok ? 200 : 400 });
+    }
     const orderCode = String(body.orderCode || "");
     const amount = Number(body.amount || 0);
     const method = String(body.method || "bank");
@@ -46,15 +59,12 @@ async function postHandler(req: Request) {
     });
     // method vnpay/momo: gọi cổng hoàn tiền thật; thành công → completed, fail → failed.
     if (method === "vnpay" || method === "momo") {
-      const order = await prisma.order.findUnique({ where: { code: orderCode.trim() } });
-      if (!order) throw new Error("Không thấy đơn");
-      const exec = await executeGatewayRefund(order, refund.amount, method, admin.email);
+      const exec = await executePendingRefund(refund.id, admin.email);
       if (exec.ok) {
-        await setRefundStatus(refund.id, "completed");
         return NextResponse.json({ ok: true, message: exec.message, refund: { ...refund, status: "completed" } });
       }
-      await setRefundStatus(refund.id, "failed");
-      return NextResponse.json({ ok: false, message: exec.message, refund: { ...refund, status: "failed" } }, { status: 400 });
+      if (!exec.unknown) await setRefundStatus(refund.id, "failed");
+      return NextResponse.json({ ok: false, message: exec.message, refund: { ...refund, status: exec.unknown ? "processing" : "failed" } }, { status: 400 });
     }
     return NextResponse.json({ ok: true, refund });
   } catch (e) {

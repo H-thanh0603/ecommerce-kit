@@ -92,7 +92,7 @@ export type MomoOrderStore = {
   markFailed: (code: string) => Promise<void>;
 };
 
-export type MomoIpnResult = { ok: boolean; message: string; alreadyPaid?: boolean };
+export type MomoIpnResult = { ok: boolean; message: string; alreadyPaid?: boolean; orderCode?: string };
 
 export async function handleMomoIpn(
   data: Record<string, string | number>,
@@ -104,7 +104,7 @@ export async function handleMomoIpn(
   const order = await store.findOrder(code).catch(() => null);
   if (!order) return { ok: false, message: "Order not found" };
   if (Number(data.amount) !== order.total) return { ok: false, message: "Invalid amount" };
-  if (order.paymentStatus === "paid") return { ok: true, message: "Already confirmed", alreadyPaid: true };
+  if (order.paymentStatus === "paid") return { ok: true, message: "Already confirmed", alreadyPaid: true, orderCode: code };
   if (Number(data.resultCode) === 0) {
     await store.markPaid(code, String(data.transId || ""));
     return { ok: true, message: "Success" };

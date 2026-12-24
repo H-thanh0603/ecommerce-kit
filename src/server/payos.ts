@@ -154,6 +154,8 @@ export type PayosWebhookResult = {
   orderCode?: string;
   alreadyPaid?: boolean;
   paid?: boolean;
+  /** Mã giao dịch phía cổng. */
+  ref?: string;
 };
 
 /** Xử lý webhook PayOS — pure + store giả để test độc lập DB. */
@@ -191,10 +193,10 @@ export async function handlePayosWebhook(
   if (amount < order.total) {
     return { ok: false, message: `Số tiền không khớp (${amount} < ${order.total})`, orderCode: code };
   }
-  if (order.paymentStatus === "paid") {
-    return { ok: true, message: "Đơn đã thanh toán trước đó", orderCode: code, alreadyPaid: true };
-  }
   const ref = String(data.reference || data.paymentLinkId || data.orderCode || "");
+  if (order.paymentStatus === "paid") {
+    return { ok: true, message: "Đơn đã thanh toán trước đó", orderCode: code, alreadyPaid: true, ref };
+  }
   await store.markPaid(code, ref);
   return { ok: true, message: `Đã gạch đơn ${code} qua PayOS`, orderCode: code, paid: true };
 }

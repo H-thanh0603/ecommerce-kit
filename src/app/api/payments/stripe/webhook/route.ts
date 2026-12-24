@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleStripeWebhook } from "@/server/stripe";
-import { logOrderEventByCode } from "@/server/order-events";
-import { prisma } from "@/server/db";
+import { findPayableOrder, flagDuplicatePayment, markPaymentFailed, settleOrderPaid } from "@/server/payment-settle";
 import { rateLimit, clientKey } from "@/server/rate-limit";
 import { resolveTenant, withDefaultTenant, wireTenantLookup } from "@/server/tenant";
 import { runWithTenant } from "@/server/tenant-context";
@@ -20,29 +19,14 @@ export async function POST(req: Request) {
   const sig = req.headers.get("stripe-signature");
 
   const result = await run(async () => {
-    let updatedCount = 0;
     const r = await handleStripeWebhook(rawBody, sig, {
-      findOrder: async (code) =>
-        prisma.order.findUnique({ where: { code }, select: { code: true, total: true, paymentStatus: true } }),
+      findOrder: findPayableOrder,
       markPaid: async (code, ref) => {
-        const res = await prisma.order.updateMany({
-          where: { code, paymentStatus: { not: "paid" } },
-          data: { paymentStatus: "paid", paymentRef: ref },
-        });
-        updatedCount = res.count;
+        await settleOrderPaid(code, { gateway: "stripe", ref, message: "Stripe webhook: đã nhận tiền" });
       },
-      markFailed: async (code) => {
-        await prisma.order.updateMany({
-          where: { code, paymentStatus: { not: "paid" } },
-          data: { paymentStatus: "failed" },
-        });
-      },
+      markFailed: markPaymentFailed,
     });
-    if (r.ok && r.paid && r.orderCode && updatedCount > 0) {
-      await logOrderEventByCode(r.orderCode, "payment", `Stripe webhook: ${r.message}`);
-      const { dispatchWebhooks } = await import("@/server/webhooks");
-      await dispatchWebhooks("order.paid", { code: r.orderCode, gateway: "stripe" });
-    }
+    if (r.alreadyPaid && r.orderCode) await flagDuplicatePayment(r.orderCode, { gateway: "stripe", ref: r.ref });
     return r;
   });
 

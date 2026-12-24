@@ -142,6 +142,8 @@ export type StripeWebhookResult = {
   orderCode?: string;
   alreadyPaid?: boolean;
   paid?: boolean;
+  /** Mã giao dịch phía cổng. */
+  ref?: string;
 };
 
 type StripeEventPayload = {
@@ -216,11 +218,11 @@ export async function handleStripeWebhook(
     };
   }
 
+  const ref = String(session.payment_intent || session.id || "");
   if (order.paymentStatus === "paid") {
-    return { ok: true, message: "Đơn đã thanh toán trước đó", orderCode: code, alreadyPaid: true };
+    return { ok: true, message: "Đơn đã thanh toán trước đó", orderCode: code, alreadyPaid: true, ref };
   }
 
-  const ref = String(session.payment_intent || session.id || "");
   await store.markPaid(code, ref);
   return { ok: true, message: `Đã gạch đơn ${code} qua Stripe`, orderCode: code, paid: true };
 }
