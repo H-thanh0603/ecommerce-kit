@@ -8,26 +8,27 @@ import { slugSchema } from "../src/server/tenant";
  * Schema tenant chưa tồn tại (row /platform UI tạo trước) → prisma tự CREATE rồi migrate.
  */
 async function main() {
-  const tenants = await platformDb.tenant.findMany({
-    where: { active: true },
-    select: { slug: true },
-  });
-  const tenantSchemas = tenants.map((t) => {
+  const base = (process.env.DATABASE_URL || "").split("?")[0];
+  if (!base) throw new Error("Thiếu DATABASE_URL");
+  const migrate = (schema: string) => {
+    console.log(`migrate → ${schema}`);
+    execSync("npx prisma migrate deploy", {
+      env: { ...process.env, DATABASE_URL: `${base}?schema=${schema}` },
+      stdio: "inherit",
+    });
+  };
+
+  // platform phải có bảng Tenant trước khi đọc danh sách shop — DB mới tinh chưa có gì.
+  migrate("public");
+  migrate("platform");
+
+  const tenants = await platformDb.tenant.findMany({ where: { active: true }, select: { slug: true } });
+  const slugs = tenants.map((t) => {
     const parsed = slugSchema.safeParse(t.slug);
     if (!parsed.success) throw new Error(`Slug tenant sai trong platform DB: ${t.slug}`);
     return parsed.data;
   });
-  const schemas = ["public", "platform", ...tenantSchemas];
-  const base = (process.env.DATABASE_URL || "").split("?")[0];
-  if (!base) throw new Error("Thiếu DATABASE_URL");
-
-  for (const s of [...new Set(schemas)]) {
-    console.log(`migrate → ${s}`);
-    execSync("npx prisma migrate deploy", {
-      env: { ...process.env, DATABASE_URL: `${base}?schema=${s}` },
-      stdio: "inherit",
-    });
-  }
+  for (const s of new Set(slugs)) migrate(s);
   await platformDb.$disconnect();
 }
 
