@@ -53,21 +53,22 @@ export const couponAdminSchema = z
   .object({
     id: z.string().optional(),
     code: z.string().trim().min(1).max(40),
-    type: z.enum(["percent", "amount"]),
-    value: z.coerce.number().min(0, "Giá trị không âm"),
-    minOrder: z.coerce.number().min(0).default(0),
+    type: z.enum(["percent", "fixed", "shipping"]),
+    value: z.coerce.number().int("Giá trị phải là số nguyên").min(0, "Giá trị không âm"),
+    minOrder: z.coerce.number().int().min(0).default(0),
     active: z.boolean().default(true),
     maxUses: nullableInt,
     maxUsesPerUser: nullableInt,
     endsAt: z
       .string()
       .refine((s) => !Number.isNaN(new Date(s).getTime()), "Ngày hết hạn không hợp lệ")
-      .optional(),
+      .nullish(),
   })
   .refine((d) => d.type !== "percent" || d.value <= 100, {
     path: ["value"],
     message: "Mã giảm phần trăm tối đa 100%",
-  });
+  })
+  .refine((d) => d.type === "shipping" || d.value > 0, { path: ["value"], message: "Nhập giá trị giảm lớn hơn 0" });
 
 /** Webhook URL — chặn scheme lạ trước khi dispatch/ping ra ngoài (SSRF). */
 export const webhookUrlSchema = z

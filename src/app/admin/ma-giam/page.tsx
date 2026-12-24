@@ -18,25 +18,32 @@ type Coupon = {
 
 export default function AdminCoupons() {
   const [rows, setRows] = useState<Coupon[]>([]);
+  const [msg, setMsg] = useState("");
   const load = () => fetch("/api/coupons/admin").then((r) => r.json()).then((d) => setRows(d.coupons || []));
   useEffect(() => { load(); }, []);
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    await fetch("/api/coupons/admin", {
+    const form = e.currentTarget; // React xóa currentTarget sau await
+    const f = new FormData(form);
+    const res = await fetch("/api/coupons/admin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         code: f.get("code"),
         type: f.get("type"),
-        value: Number(f.get("value")),
+        value: Number(f.get("value") || 0),
         minOrder: Number(f.get("minOrder") || 0),
         maxUses: f.get("maxUses"),
         maxUsesPerUser: f.get("maxUsesPerUser"),
         endsAt: f.get("endsAt") || null,
       }),
     });
-    e.currentTarget.reset();
+    if (!res.ok) {
+      setMsg((await res.json().catch(() => null))?.message || "Không lưu được mã");
+      return;
+    }
+    setMsg(`Đã lưu mã ${String(f.get("code")).toUpperCase()}`);
+    form.reset();
     load();
   };
   return (
@@ -50,12 +57,13 @@ export default function AdminCoupons() {
           <option value="fixed">Số tiền</option>
           <option value="shipping">Freeship</option>
         </select>
-        <input required name="value" type="number" placeholder="Giá trị" className="rounded-xl border border-line px-3 py-2 text-sm" />
+        <input name="value" type="number" min={0} placeholder="Giá trị (Freeship để trống)" className="rounded-xl border border-line px-3 py-2 text-sm" />
         <input name="minOrder" type="number" placeholder="Đơn tối thiểu" className="rounded-xl border border-line px-3 py-2 text-sm" />
         <input name="maxUses" type="number" placeholder="Tổng lượt (trống = ∞)" className="rounded-xl border border-line px-3 py-2 text-sm" />
         <input name="maxUsesPerUser" type="number" placeholder="Lượt / người" className="rounded-xl border border-line px-3 py-2 text-sm" />
         <input name="endsAt" type="datetime-local" className="rounded-xl border border-line px-3 py-2 text-sm sm:col-span-2" />
         <button className={btnPrimary}>Thêm mã</button>
+        <p role="status" aria-live="polite" className="text-sm text-muted empty:hidden sm:col-span-2">{msg}</p>
       </form>
       <ul className="mt-6 space-y-2">
         {rows.map((c) => (
