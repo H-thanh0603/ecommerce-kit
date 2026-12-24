@@ -17,7 +17,8 @@ if (process.env.S3_PUBLIC_BASE) {
 }
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@prisma/client", "bcryptjs", "nodemailer"],
+  // exceljs: kéo theo unzipper có require tuỳ chọn "@aws-sdk/client-s3" — bundler không resolve được, để Node nạp.
+  serverExternalPackages: ["@prisma/client", "bcryptjs", "nodemailer", "exceljs"],
   // Tắt header lộ phiên bản Next
   poweredByHeader: false,
   // Security headers toàn cục

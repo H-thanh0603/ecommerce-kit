@@ -31,6 +31,7 @@ test("cac trang /demo/[preset] hien dung CTA nganh, showcase va JSON-LD", async 
 
 test("/thanh-toan hien thong bao khi quay ve tu cong PayOS huy", async ({ page }) => {
   await page.goto("/thanh-toan?err=payos_cancel&code=EK-TEST99");
-  await expect(page.getByRole("alert")).toContainText("PayOS");
+  // Next chèn sẵn 1 route announcer cũng có role="alert" → lọc theo nội dung.
+  await expect(page.getByRole("alert").filter({ hasText: "PayOS" })).toBeVisible();
   await expect(page.getByRole("link", { name: /EK-TEST99/ })).toBeVisible();
 });

@@ -1,0 +1,2 @@
+# False positive: key localStorage "atelier.compare.v1" của tính năng so sánh, không phải secret.
+a62fb688389f64860c5fefae22e9dd232cf5e6c4:src/lib/compare.tsx:generic-api-key:5
