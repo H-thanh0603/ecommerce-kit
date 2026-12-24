@@ -142,4 +142,21 @@ describe("task7: shopStats VN timezone + lowstock threshold", () => {
       await prisma.product.delete({ where: { id: created.id } });
     }
   });
+
+  it("biến thể sắp hết được liệt kê riêng dù tổng tồn còn nhiều", async () => {
+    const id = `t7-sku-${Date.now()}`;
+    await prisma.product.create({
+      data: {
+        id, slug: id, name: id, description: "t7 tmp", price: 1000, stock: 0, published: true, categoryId: "cat-ao",
+        skus: { create: [{ label: "S", stock: -1 }, { label: "M", stock: 50 }] },
+      },
+    });
+    try {
+      // tồn -1 để chắc chắn đứng đầu danh sách 8 dòng
+      const stats = await shopStats();
+      expect(stats.lowProducts.filter((p) => p.id === id)).toEqual([{ id, name: id, label: "S", stock: -1 }]);
+    } finally {
+      await prisma.product.delete({ where: { id } });
+    }
+  });
 });

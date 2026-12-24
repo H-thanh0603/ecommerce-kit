@@ -9,7 +9,7 @@ export async function listWarehouses() {
 }
 
 export async function defaultWarehouse() {
-  return prisma.warehouse.findFirst({ where: { isDefault: true } }) || prisma.warehouse.findFirst();
+  return (await prisma.warehouse.findFirst({ where: { isDefault: true } })) ?? prisma.warehouse.findFirst({ orderBy: { code: "asc" } });
 }
 
 export async function upsertWarehouse(data: { id?: string; code: string; name: string; address?: string; isDefault?: boolean }) {

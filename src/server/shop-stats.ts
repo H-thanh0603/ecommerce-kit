@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { toProduct } from "@/server/map";
 import { productInclude } from "@/server/product-include";
@@ -27,6 +28,27 @@ export function vnMidnightUtc(d: Date) {
   return new Date(Date.UTC(y, m - 1, day) - 7 * 3600 * 1000);
 }
 
+/** Hàng sắp hết, ít trước. SP có biến thể xét từng biến thể: hết size S thì tổng tồn còn nhiều vẫn phải nhập. */
+async function lowStockItems(take = 8) {
+  const low = { stock: { lte: LOW_STOCK_THRESHOLD } };
+  const plain = { published: true, skus: { none: {} }, ...low } satisfies Prisma.ProductWhereInput;
+  const [count, products, skus] = await Promise.all([
+    prisma.product.count({ where: { OR: [plain, { published: true, skus: { some: low } }] } }),
+    prisma.product.findMany({ where: plain, orderBy: { stock: "asc" }, take, select: { id: true, name: true, stock: true } }),
+    prisma.sku.findMany({
+      where: { ...low, product: { published: true } },
+      orderBy: { stock: "asc" },
+      take,
+      select: { label: true, stock: true, product: { select: { id: true, name: true } } },
+    }),
+  ]);
+  const items = [
+    ...products.map((p) => ({ ...p, label: "" })),
+    ...skus.map((k) => ({ id: k.product.id, name: k.product.name, label: k.label, stock: k.stock })),
+  ];
+  return { count, items: items.sort((a, b) => a.stock - b.stock).slice(0, take) };
+}
+
 export type StatsRangeDays = 7 | 30 | 90;
 
 export async function shopStats(rangeDays: StatsRangeDays = 7) {
@@ -42,7 +64,7 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
 
   const [
     booked, collected, today, month, yesterday, prevMonth,
-    byStatus, productCount, lowRows, topRows, leadCount, weekOrders,
+    byStatus, productCount, low, topRows, leadCount, weekOrders,
     refundsPending, returnsPending, reviewsPending,
   ] = await Promise.all([
     prisma.order.aggregate({ _sum: { total: true }, _count: true, where: { status: { notIn: VOID_ORDER_STATUSES } } }),
@@ -68,19 +90,7 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
     }),
     prisma.order.groupBy({ by: ["status"], _count: true, _sum: { total: true } }),
     prisma.product.count({ where: { published: true } }),
-    prisma.product.findMany({
-      // SP có biến thể: tồn nằm ở SKU, cột Product.stock không dùng.
-      where: {
-        published: true,
-        OR: [
-          { skus: { none: {} }, stock: { lte: LOW_STOCK_THRESHOLD } },
-          { skus: { some: { stock: { lte: LOW_STOCK_THRESHOLD } } } },
-        ],
-      },
-      orderBy: { stock: "asc" },
-      take: 8,
-      include: productInclude,
-    }),
+    lowStockItems(),
     prisma.product.findMany({ orderBy: { sold: "desc" }, take: 5, include: productInclude }),
     prisma.lead.count(),
     prisma.order.findMany({
@@ -118,9 +128,9 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
     returnsPending,
     reviewsPending,
     ordersOpen: byStatus.filter((s) => open.includes(s.status as OrderStatus)).reduce((n, s) => n + s._count, 0),
-    lowStock: lowRows.length,
+    lowStock: low.count,
     byStatus: byStatus.map((s) => ({ status: s.status, count: s._count, total: s._sum.total ?? 0 })),
-    lowProducts: lowRows.map(toProduct),
+    lowProducts: low.items,
     topProducts: topRows.map(toProduct),
     leadCount,
     days,

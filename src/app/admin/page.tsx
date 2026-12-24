@@ -259,9 +259,9 @@ export default async function AdminHome({
         ) : (
           <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
             {stats.lowProducts.map((p) => (
-              <li key={p.id} className="flex justify-between rounded-xl bg-canvas px-3 py-2">
-                <Link href={`/admin/san-pham?edit=${p.id}`}>{p.name}</Link>
-                <span className="text-accent">còn {p.stock}</span>
+              <li key={`${p.id}:${p.label}`} className="flex justify-between gap-3 rounded-xl bg-canvas px-3 py-2">
+                <Link href={`/admin/san-pham?edit=${p.id}`}>{p.name}{p.label && ` (${p.label})`}</Link>
+                <span className="shrink-0 tabular-nums text-accent">còn {p.stock}</span>
               </li>
             ))}
           </ul>
