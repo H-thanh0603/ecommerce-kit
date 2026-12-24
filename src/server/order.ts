@@ -12,7 +12,7 @@ import { defaultWarehouse } from "@/server/warehouse";
 import { grantOrderPointsTx, spendPointsTx } from "@/server/membership";
 import { productInclude } from "@/server/product-include";
 import { skuPrice } from "@/lib/variants";
-import { ORDER_TRANSITIONS, type CartItem, type OrderStatus } from "@/types";
+import { isVoidOrder, ORDER_STATUS_LABELS, ORDER_TRANSITIONS, type CartItem, type OrderStatus } from "@/types";
 import { randomBytes } from "crypto";
 import type { Prisma } from "@prisma/client";
 
@@ -74,7 +74,7 @@ export async function getOrderById(id: string) {
 }
 
 /**
- * Đảo ngược đơn khi hủy: hoàn tồn SKU/product + kho, hoàn điểm đã tiêu,
+ * Đảo ngược đơn khi hủy hoặc khi hàng giao thất bại đã về kho: hoàn tồn SKU/product + kho, hoàn điểm đã tiêu,
  * thu hồi lượt dùng coupon (xóa redemption — maxUses đếm từ redemption),
  * hoàn số dư giftcard đã consume. Chỉ gọi trong transaction sau khi đã
  * claim status (idempotent — hủy 2 lần không hoàn 2 lần).
@@ -82,7 +82,8 @@ export async function getOrderById(id: string) {
 async function cancelOrderReversalTx(tx: Prisma.TransactionClient, orderId: string) {
   const row = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
   if (!row) return;
-  const ref = `CAN-${row.code}`;
+  const returned = row.status === "returned";
+  const ref = `${returned ? "RTS" : "CAN"}-${row.code}`;
   for (const line of row.items) {
     if (line.skuId) {
       await tx.sku.update({ where: { id: line.skuId }, data: { stock: { increment: line.quantity } } });
@@ -91,7 +92,7 @@ async function cancelOrderReversalTx(tx: Prisma.TransactionClient, orderId: stri
     }
     await tx.product.update({ where: { id: line.productId }, data: { sold: { decrement: line.quantity } } });
     await tx.stockMovement.create({
-      data: { productId: line.productId, skuId: line.skuId, delta: line.quantity, reason: "cancel", ref },
+      data: { productId: line.productId, skuId: line.skuId, delta: line.quantity, reason: returned ? "return" : "cancel", ref },
     });
     if (row.warehouseId) {
       const skuRow = line.skuId ? await tx.sku.findUnique({ where: { id: line.skuId } }) : null;
@@ -114,6 +115,8 @@ async function cancelOrderReversalTx(tx: Prisma.TransactionClient, orderId: stri
   }
 }
 
+const statusName = (s: string) => ORDER_STATUS_LABELS[s as OrderStatus] ?? s;
+
 export async function updateOrderStatus(
   id: string,
   status: OrderStatus,
@@ -130,11 +133,11 @@ export async function updateOrderStatus(
   // State machine — chặn transition không hợp lệ (vd completed → pending).
   // Đơn completed phải đi luồng trả hàng/hoàn tiền, không hủy trực tiếp.
   if (!ORDER_TRANSITIONS[prior.status as OrderStatus].includes(status)) {
-    throw new Error(`Không thể chuyển đơn từ "${prior.status}" sang "${status}"`);
+    throw new Error(`Không thể chuyển đơn từ "${statusName(prior.status)}" sang "${statusName(status)}"`);
   }
   let row;
   let transitioned = false;
-  if (status === "cancelled") {
+  if (isVoidOrder(status)) {
     // Optimistic claim theo prior.status — 2 admin hủy cùng lúc chỉ 1 lần hoàn tồn,
     // và không ghi đè nếu đơn vừa chuyển sang trạng thái kết thúc khác (vd completed).
     row = await prisma.$transaction(async (tx) => {
@@ -146,7 +149,7 @@ export async function updateOrderStatus(
         const cur = await tx.order.findUnique({ where: { id }, include: { items: true } });
         if (!cur) return null;
         if (cur.status === status) return cur;
-        throw new Error(`Không thể chuyển đơn từ "${cur.status}" sang "${status}"`);
+        throw new Error(`Không thể chuyển đơn từ "${statusName(cur.status)}" sang "${statusName(status)}"`);
       }
       transitioned = true;
       await cancelOrderReversalTx(tx, id);
@@ -154,7 +157,7 @@ export async function updateOrderStatus(
         where: { id },
         select: { id: true, total: true, paymentMethod: true, paymentStatus: true },
       });
-      if (paid?.paymentStatus === "paid") await openRefundTx(tx, paid, "Hủy đơn đã thanh toán");
+      if (paid?.paymentStatus === "paid") await openRefundTx(tx, paid, status === "returned" ? "Giao thất bại, hàng đã về kho" : "Hủy đơn đã thanh toán");
       return tx.order.findUnique({ where: { id }, include: { items: true } });
     });
   } else if (status === "completed") {
@@ -169,7 +172,7 @@ export async function updateOrderStatus(
       if (!cur) return null;
       if (claimed.count !== 1) {
         if (cur.status === status) return cur;
-        throw new Error(`Không thể chuyển đơn từ "${cur.status}" sang "${status}"`);
+        throw new Error(`Không thể chuyển đơn từ "${statusName(cur.status)}" sang "${statusName(status)}"`);
       }
       transitioned = true;
       if (membershipOn && cur.userId) {
@@ -192,7 +195,7 @@ export async function updateOrderStatus(
     if (!cur) throw new Error("Không tìm thấy đơn hàng");
     if (claimed.count !== 1) {
       if (cur.status !== status) {
-        throw new Error(`Không thể chuyển đơn từ "${cur.status}" sang "${status}"`);
+        throw new Error(`Không thể chuyển đơn từ "${statusName(cur.status)}" sang "${statusName(status)}"`);
       }
     } else {
       transitioned = true;

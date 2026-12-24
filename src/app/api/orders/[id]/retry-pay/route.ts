@@ -1,3 +1,4 @@
+import { isVoidOrder } from "@/types";
 import { NextResponse } from "next/server";
 import { prisma } from "@/server/db";
 import { toOrder } from "@/server/map";
@@ -53,8 +54,8 @@ async function postHandler(req: Request, { params }: { params: Promise<{ id: str
   if (row.paymentStatus === "paid") {
     return NextResponse.json({ message: "Đơn đã thanh toán" }, { status: 400 });
   }
-  if (row.status === "cancelled") {
-    return NextResponse.json({ message: "Đơn đã hủy — đặt lại đơn mới" }, { status: 400 });
+  if (isVoidOrder(row.status)) {
+    return NextResponse.json({ message: "Đơn đã đóng — đặt lại đơn mới" }, { status: 400 });
   }
   try {
     await assertPaymentAvailable(row.paymentMethod);

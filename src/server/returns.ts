@@ -1,3 +1,4 @@
+import { isVoidOrder } from "@/types";
 import { prisma } from "@/server/db";
 import type { Prisma } from "@prisma/client";
 
@@ -18,7 +19,7 @@ export async function requestReturn(orderCode: string, email: string, items: Ret
   if (!order || order.email.toLowerCase() !== email.trim().toLowerCase()) {
     throw new Error("Không tìm thấy đơn với email này");
   }
-  if (order.status === "cancelled") throw new Error("Đơn đã hủy");
+  if (isVoidOrder(order.status) || order.status === "returning") throw new Error("Đơn đã hủy hoặc đang hoàn hàng về shop");
   if (!items.length) throw new Error("Chọn sản phẩm cần trả");
   if (!reason.trim()) throw new Error("Nhập lý do trả hàng");
   for (const it of items) {
@@ -88,6 +89,10 @@ export async function resolveReturn(id: string, approve: boolean, refundAmount =
     return prisma.returnRequest.update({ where: { id }, data: { status: "rejected" } });
   }
   const done = await prisma.$transaction(async (tx) => {
+    // Khóa dòng đơn rồi mới xét: đơn đã hủy / đã hoàn hàng thì tồn đã trả về, duyệt nữa là cộng 2 lần.
+    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${req.orderId} FOR UPDATE`;
+    const order = await tx.order.findUniqueOrThrow({ where: { id: req.orderId }, select: { status: true } });
+    if (isVoidOrder(order.status)) throw new Error("Đơn đã hủy hoặc đã hoàn hàng, tồn đã trả về kho — hãy từ chối yêu cầu này");
     await restockTx(tx, req.orderId, parseItems(req.itemsJson), `RET-${req.id.slice(-6)}`);
     return tx.returnRequest.update({ where: { id }, data: { status: "completed" } });
   });

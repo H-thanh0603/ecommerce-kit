@@ -278,6 +278,9 @@ model Order {
   warehouseId   String?
   warehouse     Warehouse?  @relation(fields: [warehouseId], references: [id])
   ghnOrderCode  String      @default("")
+  /// Trạng thái vận đơn GHN gần nhất (webhook); ghnStatusAt = mốc của GHN, để bỏ tin đến trễ.
+  ghnStatus     String      @default("")
+  ghnStatusAt   DateTime?
   pointsUsed    Int         @default(0)
   pointsEarned  Int         @default(0)
   /// Idempotency key phía client — double-POST tạo 1 đơn (unique).
@@ -298,6 +301,7 @@ model Order {
   @@index([paymentMethod, status, createdAt])
   @@index([status, createdAt])
   @@index([userId])
+  @@index([ghnOrderCode])
 }
 
 model OrderItem {

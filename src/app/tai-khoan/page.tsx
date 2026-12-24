@@ -6,15 +6,9 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { money, formatDate } from "@/lib/format";
 import { ReturnForm } from "@/components/account/ReturnForm";
-import type { Order } from "@/types";
+import { ORDER_STATUS_LABELS, type Order } from "@/types";
 
-const statusLabel: Record<string, string> = {
-  pending: "Chờ xác nhận",
-  confirmed: "Đã xác nhận",
-  shipping: "Đang giao",
-  completed: "Hoàn tất",
-  cancelled: "Đã huỷ",
-};
+const statusLabel: Record<string, string> = ORDER_STATUS_LABELS;
 
 export default function AccountPage() {
   const { user, logout, ready } = useAuth();

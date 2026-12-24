@@ -3,25 +3,33 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ORDER_TRANSITIONS, type OrderStatus } from "@/types";
+import { ORDER_STATUS_LABELS, ORDER_TRANSITIONS, type OrderStatus } from "@/types";
 import { btnPrimary } from "@/components/admin/buttons";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { useOptimisticAction } from "@/lib/use-optimistic-action";
 
-const labels: Record<OrderStatus, string> = {
-  pending: "Chờ xác nhận",
-  confirmed: "Đã xác nhận",
-  shipping: "Đang giao",
-  completed: "Hoàn tất",
-  cancelled: "Đã huỷ",
-};
+const labelOf = (status: OrderStatus) => ORDER_STATUS_LABELS[status] ?? status;
 
-const labelOf = (status: OrderStatus) => labels[status] ?? status;
+/** Bước kết thúc có hoàn tồn — phải xác nhận. */
+const CONFIRM: Partial<Record<OrderStatus, { title: string; description: string; label: string }>> = {
+  cancelled: {
+    title: "Huỷ đơn hàng này?",
+    description:
+      "Khách hàng sẽ thấy đơn chuyển sang trạng thái Đã huỷ và tồn kho sẽ được hoàn lại. Trạng thái Đã huỷ không thể hoàn tác.",
+    label: "Xác nhận huỷ đơn",
+  },
+  returned: {
+    title: "Hàng đã về kho?",
+    description:
+      "Chỉ xác nhận khi đã nhận lại đủ hàng. Tồn kho được cộng lại, đơn đã trả tiền sẽ mở phiếu hoàn. Không thể hoàn tác.",
+    label: "Xác nhận đã nhận lại hàng",
+  },
+};
 
 export function OrderStatusForm({ id, status }: { id: string; status: OrderStatus }) {
   const router = useRouter();
   const [msg, setMsg] = useState("");
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [asking, setAsking] = useState<OrderStatus | null>(null);
 
   const { value, pending, error, run } = useOptimisticAction(status, async (next) => {
     const res = await fetch(`/api/orders/${id}`, {
@@ -48,12 +56,14 @@ export function OrderStatusForm({ id, status }: { id: string; status: OrderStatu
       ? { next: "shipping" as const, label: "Chuyển sang đang giao" }
       : value === "shipping"
         ? { next: "completed" as const, label: "Đánh dấu hoàn tất" }
-        : null;
+        : value === "returning"
+          ? { next: "returned" as const, label: "Đã nhận lại hàng" }
+          : null;
 
   function save(next: OrderStatus) {
     if (next === value || pending) return;
-    if (next === "cancelled") {
-      setConfirmCancel(true);
+    if (CONFIRM[next]) {
+      setAsking(next);
       return;
     }
     setMsg("");
@@ -94,16 +104,17 @@ export function OrderStatusForm({ id, status }: { id: string; status: OrderStatu
         </p>
       )}
       <ConfirmDialog
-        open={confirmCancel}
-        title="Huỷ đơn hàng này?"
-        description="Khách hàng sẽ thấy đơn chuyển sang trạng thái Đã huỷ và tồn kho sẽ được hoàn lại. Trạng thái Đã huỷ không thể hoàn tác."
-        confirmLabel="Xác nhận huỷ đơn"
+        open={asking !== null}
+        title={(asking && CONFIRM[asking]?.title) || ""}
+        description={(asking && CONFIRM[asking]?.description) || ""}
+        confirmLabel={(asking && CONFIRM[asking]?.label) || ""}
         busy={pending}
-        onCancel={() => setConfirmCancel(false)}
+        onCancel={() => setAsking(null)}
         onConfirm={() => {
-          setConfirmCancel(false);
+          if (!asking) return;
+          setAsking(null);
           setMsg("");
-          run("cancelled");
+          run(asking);
         }}
       />
     </div>

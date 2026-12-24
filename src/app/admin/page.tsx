@@ -11,15 +11,10 @@ import { codConfirmQueue } from "@/server/cod-risk";
 import { restockPlans } from "@/server/restock";
 import { LOW_STOCK_THRESHOLD } from "@/server/shop-stats";
 import { RESTOCK_LABELS } from "@/lib/forecast";
+import { ORDER_STATUS_LABELS } from "@/types";
 import { isFeatureOn } from "@/server/settings";
 
-const statusLabel: Record<string, string> = {
-  pending: "Chờ xác nhận",
-  confirmed: "Đã xác nhận",
-  shipping: "Đang giao",
-  completed: "Hoàn tất",
-  cancelled: "Đã huỷ",
-};
+const statusLabel: Record<string, string> = ORDER_STATUS_LABELS;
 
 export default async function AdminHome({
   searchParams,
@@ -55,7 +50,7 @@ export default async function AdminHome({
     {
       label: "Đang xử lý",
       value: String(stats.ordersOpen),
-      hint: "Chờ xác nhận, đã xác nhận, đang giao",
+      hint: "Chờ xác nhận, đã xác nhận, đang giao, đang hoàn",
       href: "/admin/don-hang",
     },
     restock
@@ -80,7 +75,7 @@ export default async function AdminHome({
   ];
   const revenue = [
     { label: "Thực thu", value: money(stats.revenueCollected), sub: "Đơn đã hoàn tất" },
-    { label: "Ghi nhận", value: money(stats.revenue), sub: "Mọi đơn trừ đơn đã huỷ" },
+    { label: "Ghi nhận", value: money(stats.revenue), sub: "Mọi đơn trừ đơn đã huỷ / hoàn hàng" },
     {
       label: "Hôm nay",
       value: money(stats.revenueToday),

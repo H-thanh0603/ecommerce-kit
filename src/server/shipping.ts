@@ -97,7 +97,9 @@ export async function createGhnOrder(input: GhnCreateInput): Promise<GhnCreateRe
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        payment_type_id: 2,
+        // 1 = shop trả phí cho GHN. Phí ship đã nằm trong tổng đơn khách trả (COD hoặc online);
+        // để 2 thì GHN thu thêm phí ship của khách lần nữa.
+        payment_type_id: 1,
         note: input.note || "Giao hàng, cho xem hàng",
         required_note: "CHOXEMHANGKHONGTHU",
         to_name: input.toName,

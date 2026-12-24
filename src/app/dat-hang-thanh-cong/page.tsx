@@ -1,3 +1,4 @@
+import { isVoidOrder } from "@/types";
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
 import Link from "next/link";
 import { prisma } from "@/server/db";
@@ -24,7 +25,7 @@ export default async function SuccessPage({
     : null;
   // Đơn đã hủy thì không mời khách chuyển tiền nữa.
   const bank =
-    order && order.paymentMethod === "vietqr" && order.paymentStatus !== "paid" && order.status !== "cancelled"
+    order && order.paymentMethod === "vietqr" && order.paymentStatus !== "paid" && !isVoidOrder(order.status)
       ? await vietqrBank()
       : null;
   const showQr = order && bank ? buildVietqrPayUrl({ code: order.code, total: order.total }, bank) : null;

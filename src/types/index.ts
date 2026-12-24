@@ -73,18 +73,24 @@ export type OrderStatus =
   | "confirmed"
   | "shipping"
   | "completed"
+  /** Giao thất bại, hàng đang trên đường về — chưa hoàn tồn. */
+  | "returning"
+  /** Hàng đã về kho — đã hoàn tồn. */
+  | "returned"
   | "cancelled";
 
 /**
  * State machine đơn hàng — backend enforce (updateOrderStatus), UI chỉ hiện
- * transition hợp lệ. `completed`/`cancelled` là trạng thái kết thúc: đơn đã
+ * transition hợp lệ. `completed`/`returned`/`cancelled` là trạng thái kết thúc: đơn đã
  * hoàn tất phải đi luồng trả hàng/hoàn tiền, không hủy trực tiếp.
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending: ["confirmed", "shipping", "cancelled"],
   confirmed: ["shipping", "cancelled"],
-  shipping: ["completed", "cancelled"],
+  shipping: ["completed", "returning", "returned", "cancelled"],
   completed: [],
+  returning: ["shipping", "returned", "cancelled"],
+  returned: [],
   cancelled: [],
 };
 
@@ -94,8 +100,15 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   confirmed: "Đã xác nhận",
   shipping: "Đang giao",
   completed: "Hoàn tất",
+  returning: "Đang hoàn hàng",
+  returned: "Đã hoàn hàng",
   cancelled: "Đã huỷ",
 };
+
+/** Đơn không thành: tồn, điểm, mã giảm, thẻ quà đã trả lại — không tính doanh thu. */
+export const VOID_ORDER_STATUSES: OrderStatus[] = ["cancelled", "returned"];
+
+export const isVoidOrder = (status: string) => (VOID_ORDER_STATUSES as string[]).includes(status);
 
 export type Order = {
   id: string;
@@ -113,6 +126,7 @@ export type Order = {
   /** Luôn có giá trị — DB default "unpaid", toOrder chuẩn hóa. */
   paymentStatus: string;
   ghnOrderCode?: string;
+  ghnStatus?: string;
   couponCode?: string;
   bundleCode?: string;
   status: OrderStatus;

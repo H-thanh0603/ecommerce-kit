@@ -166,7 +166,10 @@ trong checklist team — **không commit key**.
       sau mỗi `git pull` khi có schema tenant (§10)
 - [ ] VNPay: `VNPAY_TMN_CODE/HASH_SECRET`, khai báo IPN
   `https://domain/api/payments/vnpay/ipn` + ReturnUrl trên cổng
-- [ ] GHN: `GHN_TOKEN/SHOP_ID`, bật `features.ghn` trên `/admin/cai-dat`
+- [ ] GHN: `GHN_TOKEN/SHOP_ID`, bật `features.ghn` trên `/admin/cai-dat`. Đặt `GHN_WEBHOOK_TOKEN` rồi vào
+      developer.ghn.vn → Webhook configuration → Order: URL `https://domain/api/shipping/ghn/webhook`,
+      Custom header `X-Webhook-Token` = giá trị đó (GHN cần ~15 phút để áp dụng). Đơn tự chuyển
+      Đang giao → Hoàn tất / Đang hoàn hàng → Đã hoàn hàng (tồn tự cộng lại)
 - [ ] Logo/favicon trong `public/`, cài đặt brand trên `/admin/cai-dat`
 - [ ] Đã chạy `./scripts/backup.sh` + **test restore 1 lần** (ghi ngày: ______)
 - [ ] `CRON_SECRET` + cron retention + abandoned đã bật
@@ -209,5 +212,5 @@ DB vẫn 1 instance.
   ```
 
   Áp dụng cho `VNPAY_*`, `MOMO_*`, `PAYOS_*`, `STRIPE_SECRET_KEY/WEBHOOK_SECRET`, `SEPAY_API_KEY`,
-  `VIETQR_*`, `GHN_TOKEN/SHOP_ID`. Shop chưa có khóa riêng thì cổng đó khóa (không mượn khóa shop gốc).
+  `VIETQR_*`, `GHN_TOKEN/SHOP_ID/WEBHOOK_TOKEN`. Shop chưa có khóa riêng thì cổng đó khóa (không mượn khóa shop gốc).
   Khai báo IPN/webhook trên cổng theo domain từng shop: `https://<domain shop>/api/payments/<cổng>/...`.

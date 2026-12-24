@@ -1,7 +1,7 @@
 import { prisma } from "@/server/db";
 import { toProduct } from "@/server/map";
 import { productInclude } from "@/server/product-include";
-import type { OrderStatus } from "@/types";
+import { VOID_ORDER_STATUSES, type OrderStatus } from "@/types";
 
 /** Tách từ order.ts — chỉ thống kê/vận hành admin, không liên quan ghi đơn. */
 
@@ -38,33 +38,33 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
   const startYesterday = new Date(startToday.getTime() - VN_DAY_MS);
   const startPrevMonth = new Date(Date.UTC(ny, nm - 2, 1) - 7 * 3600 * 1000);
   const startRange = new Date(startToday.getTime() - (safeDays - 1) * VN_DAY_MS);
-  const open: OrderStatus[] = ["pending", "confirmed", "shipping"];
+  const open: OrderStatus[] = ["pending", "confirmed", "shipping", "returning"];
 
   const [
     booked, collected, today, month, yesterday, prevMonth,
     byStatus, productCount, lowRows, topRows, leadCount, weekOrders,
     refundsPending, returnsPending, reviewsPending,
   ] = await Promise.all([
-    prisma.order.aggregate({ _sum: { total: true }, _count: true, where: { status: { not: "cancelled" } } }),
+    prisma.order.aggregate({ _sum: { total: true }, _count: true, where: { status: { notIn: VOID_ORDER_STATUSES } } }),
     prisma.order.aggregate({ _sum: { total: true }, _count: true, where: { status: "completed" } }),
     prisma.order.aggregate({
       _sum: { total: true },
       _count: true,
-      where: { status: { not: "cancelled" }, createdAt: { gte: startToday } },
+      where: { status: { notIn: VOID_ORDER_STATUSES }, createdAt: { gte: startToday } },
     }),
     prisma.order.aggregate({
       _sum: { total: true },
       _count: true,
-      where: { status: { not: "cancelled" }, createdAt: { gte: startMonth } },
+      where: { status: { notIn: VOID_ORDER_STATUSES }, createdAt: { gte: startMonth } },
     }),
     // Kỳ trước để KPI có mốc so sánh (rule: "Bao nhiêu? So với cái gì?")
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { status: { not: "cancelled" }, createdAt: { gte: startYesterday, lt: startToday } },
+      where: { status: { notIn: VOID_ORDER_STATUSES }, createdAt: { gte: startYesterday, lt: startToday } },
     }),
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { status: { not: "cancelled" }, createdAt: { gte: startPrevMonth, lt: startMonth } },
+      where: { status: { notIn: VOID_ORDER_STATUSES }, createdAt: { gte: startPrevMonth, lt: startMonth } },
     }),
     prisma.order.groupBy({ by: ["status"], _count: true, _sum: { total: true } }),
     prisma.product.count({ where: { published: true } }),
@@ -84,7 +84,7 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
     prisma.product.findMany({ orderBy: { sold: "desc" }, take: 5, include: productInclude }),
     prisma.lead.count(),
     prisma.order.findMany({
-      where: { createdAt: { gte: startRange }, status: { not: "cancelled" } },
+      where: { createdAt: { gte: startRange }, status: { notIn: VOID_ORDER_STATUSES } },
       select: { createdAt: true, total: true },
     }),
     // Việc chờ xử lý — dashboard phải trả lời "tôi cần làm gì tiếp theo?"

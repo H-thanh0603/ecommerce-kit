@@ -1,6 +1,6 @@
 import { prisma } from "@/server/db";
 import { siteConfig } from "@/config/site";
-import type { Order } from "@/types";
+import { ORDER_STATUS_LABELS, type Order } from "@/types";
 
 export function smtpConfigured() {
   return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -129,9 +129,19 @@ export async function mailOrderStatus(order: Order) {
   const brand = await effectiveBrandName();
   await sendMail(
     order.email,
-    `[${brand}] Đơn ${order.code}: ${order.status}`,
-    `Đơn ${order.code} cập nhật trạng thái: ${order.status}.`,
+    `[${brand}] Đơn ${order.code}: ${ORDER_STATUS_LABELS[order.status]}`,
+    `Đơn ${order.code} cập nhật trạng thái: ${ORDER_STATUS_LABELS[order.status]}.`,
   );
+}
+
+/** Báo việc cần người xử lý cho chủ shop — lỗi mail không được làm vỡ webhook. */
+export async function alertShop(subject: string, body: string) {
+  try {
+    const { shopAlertEmail } = await import("@/server/shop-stats");
+    await sendMail(await shopAlertEmail(), subject, body);
+  } catch {
+    /* nhật ký đơn đã ghi */
+  }
 }
 
 export async function mailPasswordReset(to: string, url: string) {

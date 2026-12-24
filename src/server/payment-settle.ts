@@ -1,10 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { money } from "@/lib/format";
+import { isVoidOrder } from "@/types";
 import { prisma } from "@/server/db";
 import { logOrderEvent } from "@/server/order-events";
-import { sendMail } from "@/server/mail";
+import { alertShop } from "@/server/mail";
 import { openRefundTx } from "@/server/refunds";
-import { shopAlertEmail } from "@/server/shop-stats";
 import { dispatchWebhooks } from "@/server/webhooks";
 
 /**
@@ -20,14 +20,6 @@ export type SettleInput = {
   message: string;
 };
 
-async function alertShop(subject: string, body: string) {
-  try {
-    await sendMail(await shopAlertEmail(), subject, body);
-  } catch {
-    /* mail không được làm vỡ IPN — phiếu hoàn + nhật ký đơn đã ghi */
-  }
-}
-
 /** true = lần đầu ghi nhận; false = đơn đã paid từ trước (hoặc không có đơn). */
 export async function settleOrderPaid(code: string, input: SettleInput): Promise<boolean> {
   const done = await prisma.$transaction(async (tx) => {
@@ -42,7 +34,7 @@ export async function settleOrderPaid(code: string, input: SettleInput): Promise
       select: { id: true, code: true, total: true, status: true, paymentMethod: true },
     });
     const refund =
-      order.status === "cancelled"
+      isVoidOrder(order.status)
         ? await openRefundTx(tx, order, `Tiền về sau khi đơn đã hủy (${input.gateway} ${input.ref || ""})`.trim())
         : null;
     return { order, refund };
@@ -50,8 +42,8 @@ export async function settleOrderPaid(code: string, input: SettleInput): Promise
   if (!done) return false;
   const { order, refund } = done;
   await logOrderEvent(order.id, "payment", input.message);
-  if (order.status === "cancelled") {
-    await logOrderEvent(order.id, "payment", `Tiền về đơn ĐÃ HỦY — cần hoàn ${money(refund?.amount ?? order.total)}`);
+  if (isVoidOrder(order.status)) {
+    await logOrderEvent(order.id, "payment", `Tiền về đơn đã hủy hoặc đã hoàn hàng — cần hoàn ${money(refund?.amount ?? order.total)}`);
     await alertShop(
       `[Cần hoàn tiền] Đơn đã hủy ${order.code} vừa nhận ${money(order.total)}`,
       `Khách trả qua ${input.gateway} (mã GD ${input.ref || "không có"}) sau khi đơn đã hủy. ` +

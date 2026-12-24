@@ -64,7 +64,7 @@ export async function restockPlans(params: Partial<RestockParams> = {}, now = ne
     prisma.$queryRaw<{ productId: string; quantity: number; ms: number }[]>(Prisma.sql`
       SELECT i."productId", i."quantity", (EXTRACT(EPOCH FROM o."createdAt") * 1000)::float8 AS ms
       FROM "OrderItem" i JOIN "Order" o ON o."id" = i."orderId"
-      WHERE o."createdAt" >= ${start.toISOString()}::timestamp AND o."status" <> 'cancelled'`),
+      WHERE o."createdAt" >= ${start.toISOString()}::timestamp AND o."status" NOT IN ('cancelled', 'returned')`),
   ]);
   const series = dailySeries(
     items.map((i) => ({ productId: i.productId, quantity: Number(i.quantity), createdAt: new Date(Number(i.ms)) })),

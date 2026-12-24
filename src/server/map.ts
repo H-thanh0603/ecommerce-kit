@@ -158,6 +158,7 @@ export function toOrder(row: {
   paymentMethod: string;
   paymentStatus?: string | null;
   ghnOrderCode?: string | null;
+  ghnStatus?: string | null;
   couponCode?: string | null;
   bundleCode?: string | null;
   status: string;
@@ -204,6 +205,7 @@ export function toOrder(row: {
     paymentMethod: row.paymentMethod,
     paymentStatus: row.paymentStatus || "unpaid",
     ghnOrderCode: row.ghnOrderCode || undefined,
+    ghnStatus: row.ghnStatus || undefined,
     couponCode: row.couponCode || undefined,
     bundleCode: row.bundleCode || undefined,
     status: row.status as Order["status"],

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Order } from "@/types";
+import { isVoidOrder, type Order } from "@/types";
 
 const statusLabel: Record<string, string> = {
   pending: "Chờ duyệt",
@@ -13,7 +13,7 @@ type MyReturn = { id: string; reason: string; status: string; order: { code: str
 
 /** Form gửi yêu cầu trả hàng + danh sách yêu cầu của khách. */
 export function ReturnForm({ orders, email }: { orders: Order[]; email: string }) {
-  const eligible = orders.filter((o) => o.status !== "cancelled");
+  const eligible = orders.filter((o) => !isVoidOrder(o.status) && o.status !== "returning");
   const [code, setCode] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
   const [reason, setReason] = useState("");

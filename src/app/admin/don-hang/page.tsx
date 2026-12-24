@@ -4,22 +4,17 @@ import { requireStaff } from "@/server/auth";
 import Link from "next/link";
 import { countOrders, getOrderById, listOrders } from "@/server/commerce";
 import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
+import { GHN_STATUS_LABELS } from "@/lib/ghn-status";
 import { money } from "@/lib/format";
 import { OrderCheck, OrderSelection } from "@/components/admin/OrderSelection";
 import { SavedViews } from "@/components/admin/SavedViews";
 import { OrderPanel } from "@/components/admin/OrderPanel";
 import { CodRiskBadge } from "@/components/admin/CodRisk";
 import { assessCodRiskForOrders } from "@/server/cod-risk";
+import { ORDER_STATUS_LABELS } from "@/types";
 import { isFeatureOn } from "@/server/settings";
 
-const statuses = [
-  { value: "", label: "Tất cả" },
-  { value: "pending", label: "Chờ xác nhận" },
-  { value: "confirmed", label: "Đã xác nhận" },
-  { value: "shipping", label: "Đang giao" },
-  { value: "completed", label: "Hoàn tất" },
-  { value: "cancelled", label: "Đã huỷ" },
-];
+const statuses = [{ value: "", label: "Tất cả" }, ...Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label }))];
 
 export default async function AdminOrders({
   searchParams,
@@ -98,6 +93,7 @@ export default async function AdminOrders({
             </div>
             <p className="mt-1 text-sm text-muted">
               {o.customer} · {o.email} · {o.createdAt}
+              {o.ghnStatus && ` · GHN: ${GHN_STATUS_LABELS[o.ghnStatus] ?? o.ghnStatus}`}
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-medium tabular-nums">Tổng {money(o.total)}</p>

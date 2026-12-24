@@ -27,8 +27,11 @@ const HISTORY_LIMIT = 2_000;
 /** Đơn bị huỷ SAU khi đã đi giao (có vận đơn hoặc từng chuyển → shipping) = từ chối nhận. */
 const shippedEvent = { kind: "status", message: { endsWith: "→ shipping" } } satisfies Prisma.OrderEventWhereInput;
 const refusedWhere = {
-  status: "cancelled",
-  OR: [{ ghnOrderCode: { not: "" } }, { events: { some: shippedEvent } }],
+  OR: [
+    { status: { in: ["returning", "returned"] } },
+    { status: "cancelled", ghnOrderCode: { not: "" } },
+    { status: "cancelled", events: { some: shippedEvent } },
+  ],
 } satisfies Prisma.OrderWhereInput;
 
 const BASE_TTL_MS = 10 * 60_000;
@@ -104,6 +107,7 @@ export function historyOf(target: Target, rows: HistoryRow[]): CodRiskHistory {
     const same = (phone && normalizeVnPhone(r.phone) === phone) || (email && r.email.trim().toLowerCase() === email);
     if (!same) continue;
     if (r.status === "completed") h.completed += 1;
+    else if (r.status === "returning" || r.status === "returned") h.refused += 1;
     else if (r.status === "cancelled") {
       if (r.ghnOrderCode || r.events.length) h.refused += 1;
       else h.cancelledEarly += 1;

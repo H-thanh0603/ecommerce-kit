@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { updateOrderStatus } from "@/server/commerce";
 import { apiErrorResponse, publicError } from "@/server/errors";
-import type { OrderStatus } from "@/types";
+import { ORDER_TRANSITIONS, type OrderStatus } from "@/types";
 import { withTenantHandler } from "@/server/request-tenant";
 
-const allowed: OrderStatus[] = ["pending", "confirmed", "shipping", "completed", "cancelled"];
+const allowed = Object.keys(ORDER_TRANSITIONS) as OrderStatus[];
 
 async function patchHandler(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();

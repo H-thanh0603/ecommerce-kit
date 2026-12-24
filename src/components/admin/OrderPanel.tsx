@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import type { Order } from "@/types";
+import { GHN_STATUS_LABELS } from "@/lib/ghn-status";
+import { isVoidOrder, lineAmount, type Order } from "@/types";
 import { money, qtyLabel } from "@/lib/format";
 import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
 import { PayBadge, GhnButton, OrderTimeline } from "@/components/admin/OrderActions";
@@ -93,9 +94,9 @@ export function OrderPanel({ order, risk }: { order: Order; risk?: CodRisk }) {
             {order.items.map((i) => (
               <li key={i.productId + (i.variantLabel || "")} className="flex justify-between gap-3 py-0.5">
                 <span>
-                  {i.name} {qtyLabel(i.quantity, i.unit)}
+                  {i.name}{i.variantLabel ? ` (${i.variantLabel})` : ""} {qtyLabel(i.quantity, i.unit)}
                 </span>
-                <span className="tabular-nums text-muted">{money(i.price)}</span>
+                <span className="tabular-nums text-muted">{money(lineAmount(i.price, i.quantity, i.unit))}</span>
               </li>
             ))}
           </ul>
@@ -115,9 +116,13 @@ export function OrderPanel({ order, risk }: { order: Order; risk?: CodRisk }) {
           <PayBadge status={order.paymentStatus} method={order.paymentMethod} />
         </section>
 
+        {order.ghnStatus && (
+          <p className="mt-3 text-sm text-muted">Vận đơn GHN: {GHN_STATUS_LABELS[order.ghnStatus] ?? order.ghnStatus}</p>
+        )}
+
         <div className="mt-4 flex flex-wrap gap-2">
           {isEnabled("invoices") && <IssueInvoiceButton orderId={order.id} />}
-          {isEnabled("ghn") && order.status !== "cancelled" && (
+          {isEnabled("ghn") && !isVoidOrder(order.status) && (
             <GhnButton orderCode={order.code} hasLabel={order.ghnOrderCode} />
           )}
         </div>

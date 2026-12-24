@@ -5,7 +5,7 @@ import { cartesianLabels } from "@/lib/variants";
 import { Prisma } from "@prisma/client";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { getTenantSchema, runWithTenant } from "@/server/tenant-context";
-import type { Product } from "@/types";
+import { VOID_ORDER_STATUSES, type Product } from "@/types";
 
 const productInclude = { category: true, images: true, skus: true } as const;
 
@@ -329,7 +329,7 @@ async function syncSkusTx(tx: Prisma.TransactionClient, productId: string, label
   if (gone.length) {
     // Xóa biến thể đang nằm trong đơn chưa xong thì hủy đơn sẽ hoàn tồn sai chỗ.
     const busy = await tx.orderItem.findFirst({
-      where: { skuId: { in: gone.map((g) => g.id) }, order: { status: { notIn: ["completed", "cancelled"] } } },
+      where: { skuId: { in: gone.map((g) => g.id) }, order: { status: { notIn: ["completed", ...VOID_ORDER_STATUSES] } } },
       select: { variantLabel: true, order: { select: { code: true } } },
     });
     if (busy) throw new Error(`Biến thể "${busy.variantLabel}" đang nằm trong đơn ${busy.order.code} chưa xong — xử lý đơn trước khi xóa`);
