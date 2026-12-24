@@ -58,6 +58,7 @@ export default async function PresetDemoPage({
   return (
     <div style={themeVars} className="bg-canvas text-ink">
       <OrganizationJsonLd
+        app={(process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "")}
         name={preset.brand.name}
         description={preset.brand.description}
         schemaType={preset.schemaType}

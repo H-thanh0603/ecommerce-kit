@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { metaDescription } from "@/lib/seo";
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { MobileFilterDrawer } from "@/components/product/MobileFilterDrawer";
@@ -9,7 +11,25 @@ type Props = {
   searchParams: Promise<{ cat?: string; q?: string; sort?: string; page?: string; flash?: string; min?: string; max?: string }>;
 };
 
-export const metadata = { title: "Sản phẩm" };
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  enterTenant(await resolveRequestTenant());
+  const sp = await searchParams;
+  const cat = sp.cat ? (await listCategories()).find((c) => c.slug === sp.cat) : undefined;
+  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
+  const title = `${cat?.name ?? (sp.flash === "1" ? "Flash sale" : "Sản phẩm")}${page > 1 ? `, trang ${page}` : ""}`;
+  const description = cat ? metaDescription(cat.description) : undefined;
+  const q = new URLSearchParams();
+  if (cat) q.set("cat", cat.slug);
+  if (page > 1) q.set("page", String(page));
+  const canonical = `/san-pham${q.size ? `?${q}` : ""}`;
+  return {
+    title,
+    ...(description ? { description } : {}),
+    alternates: { canonical },
+    // Tìm kiếm / lọc giá / sắp xếp sinh vô số URL trùng nội dung.
+    ...(sp.q || sp.min || sp.max || sp.sort || sp.flash ? { robots: { index: false } } : {}),
+  };
+}
 
 export default async function ProductsPage({ searchParams }: Props) {
   enterTenant(await resolveRequestTenant());

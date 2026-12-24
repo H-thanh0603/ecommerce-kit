@@ -8,6 +8,12 @@ import { lineAmount } from "@/types";
 import { isFeatureOn } from "@/server/settings";
 import { AddBundleButton } from "@/components/bundle/AddBundleButton";
 
+export const metadata = {
+  title: "Combo ưu đãi",
+  description: "Mua theo combo với giá tốt hơn mua lẻ từng sản phẩm.",
+  alternates: { canonical: "/combo" },
+};
+
 export default async function ComboPage() {
   enterTenant(await resolveRequestTenant());
   if (!(await isFeatureOn("bundles"))) {

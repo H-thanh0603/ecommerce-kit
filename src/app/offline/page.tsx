@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+export const metadata = { title: "Mất kết nối", robots: { index: false } };
+
 export default function OfflinePage() {
   return (
     <div className="mx-auto max-w-md px-4 py-24 text-center">

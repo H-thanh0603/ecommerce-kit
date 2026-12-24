@@ -1,7 +1,11 @@
 import { priceRange } from "@/lib/variants";
 import type { Product } from "@/types";
 
-const APP = () => process.env.APP_URL || "http://localhost:3000";
+/**
+ * `app` = URL gốc của shop đang chạy (`tenantAppUrl()`), tính ở page/layout rồi truyền xuống:
+ * component con render ngoài scope tenant nên không tự đọc được.
+ */
+const absolute = (app: string, url: string) => (url.startsWith("/") ? `${app}${url}` : url);
 
 /** Escape `<` để `</script>` trong dữ liệu admin không breakout khỏi thẻ script. */
 function jsonLdScript(data: unknown) {
@@ -9,6 +13,7 @@ function jsonLdScript(data: unknown) {
 }
 
 export function OrganizationJsonLd({
+  app,
   name,
   description,
   schemaType = "Organization",
@@ -16,6 +21,7 @@ export function OrganizationJsonLd({
   address,
   openingHours,
 }: {
+  app: string;
   name: string;
   description: string;
   schemaType?: "Organization" | "Store" | "Restaurant" | "BeautySalon" | "MedicalClinic";
@@ -28,7 +34,7 @@ export function OrganizationJsonLd({
     "@type": schemaType,
     name,
     description,
-    url: APP(),
+    url: app,
   };
   if (phone) json.telephone = phone;
   if (address) {
@@ -42,14 +48,14 @@ export function OrganizationJsonLd({
   return <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(json)} />;
 }
 
-export function ProductJsonLd({ product, category }: { product: Product; category: string }) {
+export function ProductJsonLd({ app, product, category }: { app: string; product: Product; category: string }) {
   const { min, max } = priceRange(product);
   const json = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
     description: product.description,
-    image: product.images.slice(0, 4),
+    image: product.images.slice(0, 4).map((i) => absolute(app, i)),
     category,
     offers: {
       ...(min === max
@@ -57,16 +63,16 @@ export function ProductJsonLd({ product, category }: { product: Product; categor
         : { "@type": "AggregateOffer", lowPrice: min, highPrice: max, offerCount: product.skus?.length }),
       priceCurrency: "VND",
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      url: `${APP()}/san-pham/${product.slug}`,
+      url: `${app}/san-pham/${product.slug}`,
     },
-    ...(product.rating > 0
+    ...(product.rating > 0 && product.reviewCount > 0
       ? { aggregateRating: { "@type": "AggregateRating", ratingValue: product.rating, reviewCount: product.reviewCount } }
       : {}),
   };
   return <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(json)} />;
 }
 
-export function BreadcrumbJsonLd({ trail }: { trail: Array<{ name: string; href: string }> }) {
+export function BreadcrumbJsonLd({ app, trail }: { app: string; trail: Array<{ name: string; href: string }> }) {
   const json = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -74,7 +80,7 @@ export function BreadcrumbJsonLd({ trail }: { trail: Array<{ name: string; href:
       "@type": "ListItem",
       position: i + 1,
       name: t.name,
-      item: `${APP()}${t.href}`,
+      item: `${app}${t.href}`,
     })),
   };
   return <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(json)} />;

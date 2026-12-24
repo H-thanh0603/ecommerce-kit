@@ -5,6 +5,7 @@ import { money } from "@/lib/format";
 export const metadata = {
   title: "Chính sách",
   description: "Vận chuyển, đổi trả, bảo mật và điều khoản sử dụng cửa hàng.",
+  alternates: { canonical: "/chinh-sach" },
 };
 
 export default async function PolicyPage() {

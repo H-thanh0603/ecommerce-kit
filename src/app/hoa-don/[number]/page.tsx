@@ -7,6 +7,8 @@ import { money, qtyLabel } from "@/lib/format";
 import { lineAmount } from "@/types";
 import { siteConfig } from "@/config/site";
 
+export const metadata = { title: "Hóa đơn", robots: { index: false } };
+
 export default async function InvoicePrint({ params }: { params: Promise<{ number: string }> }) {
   enterTenant(await resolveRequestTenant());
   const { number } = await params;

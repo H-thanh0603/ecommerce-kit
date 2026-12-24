@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import { metaDescription } from "@/lib/seo";
+import { tenantAppUrl } from "@/server/tenant-env";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
@@ -17,11 +20,27 @@ import { IconStar } from "@/components/icons";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   enterTenant(await resolveRequestTenant());
   const { slug } = await params;
   const data = await getProductBySlug(slug);
-  return { title: data?.product.name ?? "Sản phẩm" };
+  if (!data) return { title: "Sản phẩm", robots: { index: false } };
+  const { product } = data;
+  const description = metaDescription(product.subtitle ? `${product.subtitle}. ${product.description}` : product.description);
+  return {
+    title: product.name,
+    ...(description ? { description } : {}),
+    alternates: { canonical: `/san-pham/${product.slug}` },
+    openGraph: {
+      title: product.name,
+      description,
+      type: "website",
+      locale: "vi_VN",
+      url: `/san-pham/${product.slug}`,
+      images: product.images.slice(0, 1),
+    },
+    twitter: { card: "summary_large_image", title: product.name, description, images: product.images.slice(0, 1) },
+  };
 }
 
 export default async function ProductPage({ params }: Props) {
@@ -31,6 +50,7 @@ export default async function ProductPage({ params }: Props) {
   if (!data) notFound();
   const { product, reviews: productReviews } = data;
   const related = await relatedProducts(product);
+  const app = await tenantAppUrl();
   const [reviewsOn, stockBadgeOn, relatedOn] = await Promise.all([
     isFeatureOn("reviews"),
     isFeatureOn("stockBadge"),
@@ -40,9 +60,10 @@ export default async function ProductPage({ params }: Props) {
   return (
     <VariantSelection product={product}>
     <div className="mx-auto max-w-6xl px-4 py-10">
-      <ProductJsonLd product={product} category={product.category} />
+      <ProductJsonLd app={app} product={product} category={product.category} />
       <RecentTracker product={product} />
       <BreadcrumbJsonLd
+        app={app}
         trail={[
           { name: "Trang chủ", href: "/" },
           { name: "Sản phẩm", href: "/san-pham" },

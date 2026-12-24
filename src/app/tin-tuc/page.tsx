@@ -4,7 +4,11 @@ import { listArticles } from "@/server/commerce";
 import { isFeatureOn } from "@/server/settings";
 import { SmartImage } from "@/components/ui/SmartImage";
 
-export const metadata = { title: "Journal" };
+export const metadata = {
+  title: "Tin tức",
+  description: "Bài viết, hướng dẫn chọn mua và câu chuyện sản phẩm từ cửa hàng.",
+  alternates: { canonical: "/tin-tuc" },
+};
 
 export default async function BlogPage() {
   enterTenant(await resolveRequestTenant());

@@ -5,7 +5,7 @@ import { prisma } from "@/server/db";
 import { buildVietqrPayUrl, vietqrBank } from "@/server/vietqr";
 import VietqrBox from "@/components/payment/VietqrBox";
 
-export const metadata = { title: "Đặt hàng thành công" };
+export const metadata = { title: "Đặt hàng thành công", robots: { index: false } };
 
 export default async function SuccessPage({
   searchParams,

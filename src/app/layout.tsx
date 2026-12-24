@@ -11,6 +11,7 @@ import { OrganizationJsonLd } from "@/components/seo/JsonLd";
 import { getPreset } from "@/presets";
 import { listCategories } from "@/server/commerce";
 import { getEffectiveSiteConfig } from "@/server/settings";
+import { tenantAppUrl } from "@/server/tenant-env";
 import { wireTenantLookup } from "@/server/tenant";
 import { withTenantFromRequest } from "@/server/request-tenant";
 import { ANALYTICS_DOMAIN, ANALYTICS_SRC } from "@/lib/analytics";
@@ -45,7 +46,7 @@ export async function generateMetadata(): Promise<Metadata> {
     const site = await getEffectiveSiteConfig().catch(() => null);
     const name = site?.brand.name || siteConfig.brand.name;
     const description = site?.brand.description || siteConfig.brand.description;
-    const app = process.env.APP_URL || "http://localhost:3000";
+    const app = await tenantAppUrl();
     return {
       metadataBase: new URL(app),
       title: {
@@ -53,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
         template: `%s · ${name}`,
       },
       description,
-      openGraph: { title: name, description, type: "website", locale: "vi_VN", url: app },
+      openGraph: { title: name, description, type: "website", locale: "vi_VN" },
       twitter: { card: "summary", title: name, description },
       icons: {
         icon: [
@@ -84,6 +85,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       listCategories().catch(() => []),
       getEffectiveSiteConfig().catch(() => null),
     ]);
+    const app = await tenantAppUrl();
     const theme = site?.theme;
     const brand = site?.brand;
     const shippingEta = site?.shipping.estimatedDays;
@@ -98,6 +100,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </a>
           {site && (
             <OrganizationJsonLd
+              app={app}
               name={site.brand.name}
               description={site.brand.description}
               schemaType={getPreset(siteConfig.preset).schemaType}

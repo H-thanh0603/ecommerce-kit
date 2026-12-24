@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { metaDescription } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
@@ -6,11 +8,20 @@ import { SmartImage } from "@/components/ui/SmartImage";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   enterTenant(await resolveRequestTenant());
   const { slug } = await params;
   const article = await getArticle(slug);
-  return { title: article?.title ?? "Bài viết" };
+  if (!article) return { title: "Bài viết", robots: { index: false } };
+  const description = metaDescription(article.excerpt || article.body);
+  const images = article.cover ? [article.cover] : [];
+  return {
+    title: article.title,
+    ...(description ? { description } : {}),
+    alternates: { canonical: `/tin-tuc/${article.slug}` },
+    openGraph: { title: article.title, description, type: "article", locale: "vi_VN", url: `/tin-tuc/${article.slug}`, images },
+    twitter: { card: "summary_large_image", title: article.title, description, images },
+  };
 }
 
 export default async function ArticlePage({ params }: Props) {

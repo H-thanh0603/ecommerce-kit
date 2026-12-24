@@ -1,9 +1,12 @@
 import type { MetadataRoute } from "next";
+import { enterTenant, resolveRequestTenant } from "@/server/request-tenant";
+import { tenantAppUrl } from "@/server/tenant-env";
 
-export default function robots(): MetadataRoute.Robots {
-  const app = process.env.APP_URL || "http://localhost:3000";
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  enterTenant(await resolveRequestTenant());
   return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/admin/", "/api/", "/tai-khoan/"] }],
-    sitemap: `${app}/sitemap.xml`,
+    // Trang riêng tư (giỏ, thanh toán, tài khoản…) dùng thẻ noindex: chặn ở đây thì bot không đọc được thẻ đó.
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/api/", "/platform"] }],
+    sitemap: `${await tenantAppUrl()}/sitemap.xml`,
   };
 }

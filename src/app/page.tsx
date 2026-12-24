@@ -12,6 +12,9 @@ import { getEffectiveSiteConfig } from "@/server/settings";
 import { siteConfig } from "@/config/site";
 import { getPreset } from "@/presets";
 
+// Tiêu đề / mô tả trang chủ lấy từ layout gốc (theo thương hiệu của shop).
+export const metadata = { alternates: { canonical: "/" } };
+
 export default async function Page() {
   enterTenant(await resolveRequestTenant());
   const [featured, flash, popular, allCats, articles, site, reviews, bundles, stats] =
