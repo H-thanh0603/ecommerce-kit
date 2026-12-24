@@ -52,6 +52,11 @@ test("checkout COD: tru ton dung 1 + admin danh dau hoan tat", async ({ page }) 
 
   await page.goto("/thanh-toan");
   const email = `e2e-full${Date.now()}@kit.vn`;
+  // Tự điền đủ form — DB mới tinh (CI) admin chưa có địa chỉ lưu sẵn.
+  await page.getByPlaceholder("Họ tên").fill("E2E Tester");
+  await page.getByPlaceholder("Số điện thoại").fill("0900000000");
+  await page.getByPlaceholder("Email", { exact: true }).fill(email);
+  await page.getByPlaceholder("Địa chỉ").fill("1 E2E, Q1");
   await page.getByRole("button", { name: "Đặt hàng" }).click();
   await expect(page).toHaveURL(/dat-hang-thanh-cong/, { timeout: 20_000 });
   const codeEl = page.getByText(/EK-[A-Z0-9]{8}/).first();
