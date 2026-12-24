@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { vnMidnightUtc } from "@/server/shop-stats";
+import { skuPrice } from "@/lib/variants";
+import { lineAmount } from "@/types";
 import { planRestock, RESTOCK_PRIORITY, type RestockParams, type RestockPlan } from "@/lib/forecast";
 
 /** Dự báo nhập hàng theo sản phẩm — chỉ đọc, 2 query cố định cho cả catalog. */
@@ -14,8 +16,10 @@ export type RestockRow = RestockPlan & {
   slug: string;
   stock: number;
   price: number;
-  /** Giá trị tồn theo giá bán (chưa có giá vốn trong schema). */
+  /** Tiền nằm trong tồn: theo giá vốn, biến thể / SP chưa nhập giá vốn thì tạm theo giá bán. */
   stockValue: number;
+  /** Đã đủ giá vốn → stockValue là vốn thật. */
+  costed: boolean;
 };
 
 /** Pure — dựng chuỗi cầu theo ngày (cũ → mới) cho từng sản phẩm. */
@@ -49,7 +53,10 @@ export async function restockPlans(params: Partial<RestockParams> = {}, now = ne
   const [products, items] = await Promise.all([
     prisma.product.findMany({
       where: { published: true },
-      select: { id: true, name: true, slug: true, price: true, stock: true, skus: { select: { stock: true } } },
+      select: {
+        id: true, name: true, slug: true, price: true, costPrice: true, unit: true, stock: true,
+        skus: { select: { stock: true, price: true, costPrice: true } },
+      },
     }),
     // 1 JOIN thay vì findMany lồng relation (Prisma tách 2 query + IN hàng chục nghìn id).
     // Cột createdAt là timestamp không múi giờ (UTC) — so với chuỗi ISO ép ::timestamp và đọc epoch
@@ -67,13 +74,19 @@ export async function restockPlans(params: Partial<RestockParams> = {}, now = ne
   const empty = new Array<number>(days).fill(0);
   const rows: RestockRow[] = products.map((p) => {
     const stock = p.skus.length ? p.skus.reduce((s, k) => s + k.stock, 0) : p.stock;
+    const held = p.skus.length ? p.skus : [{ stock: p.stock, price: null, costPrice: null }];
+    const costed = held.every((k) => (k.costPrice ?? p.costPrice) != null);
     return {
       id: p.id,
       name: p.name,
       slug: p.slug,
       stock,
       price: p.price,
-      stockValue: Math.max(0, stock) * p.price,
+      stockValue: held.reduce(
+        (s, k) => s + lineAmount(k.costPrice ?? p.costPrice ?? skuPrice(p, k), Math.max(0, k.stock), p.unit),
+        0,
+      ),
+      costed,
       ...planRestock(series.get(p.id) ?? empty, stock, params),
     };
   });
@@ -94,8 +107,9 @@ export async function restockPlans(params: Partial<RestockParams> = {}, now = ne
       reorder: count("reorder"),
       dead: count("dead"),
       overstock: count("overstock"),
-      /** Vốn nằm ở hàng không bán được / tồn quá nhiều (giá bán). */
+      /** Vốn nằm ở hàng không bán được / tồn quá nhiều. */
       idleValue: rows.filter((r) => r.status === "dead" || r.status === "overstock").reduce((s, r) => s + r.stockValue, 0),
+      idleUncosted: rows.filter((r) => (r.status === "dead" || r.status === "overstock") && !r.costed).length,
     },
   };
 }

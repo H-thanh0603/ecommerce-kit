@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireStaff } from "@/server/auth";
 import Link from "next/link";
 import { getProductById, listCategories, listProducts } from "@/server/commerce";
+import { withCosts } from "@/server/profit";
 import { money } from "@/lib/format";
 import { ProductEditor } from "@/components/admin/ProductEditor";
 import { ProductActions } from "@/components/admin/ProductActions";
@@ -16,7 +17,8 @@ export default async function AdminProducts({
 }) {
   enterTenant(await resolveRequestTenant());
   // Lớp 2 sau proxy: trang đọc DB trực tiếp → tự chặn nhân viên ngoài vai (marketing không xem PII đơn/khách).
-  if (!(await requireStaff("/admin/san-pham"))) notFound();
+  const staff = await requireStaff("/admin/san-pham");
+  if (!staff) notFound();
   const sp = await searchParams;
   const [result, categories] = await Promise.all([
     listProducts({
@@ -49,7 +51,7 @@ export default async function AdminProducts({
           className="w-full max-w-sm rounded-full border border-line bg-white px-4 py-2 text-sm"
         />
       </form>
-      <ProductEditor categories={categories} products={products} initialEditId={sp.edit} />
+      <ProductEditor categories={categories} products={staff.role === "admin" ? await withCosts(products) : products} showCost={staff.role === "admin"} initialEditId={sp.edit} />
       <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-canvas text-muted">

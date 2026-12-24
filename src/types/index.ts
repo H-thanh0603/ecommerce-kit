@@ -44,6 +44,9 @@ export type Product = {
   weightGrams?: number;
 };
 
+/** Sản phẩm kèm giá vốn — CHỈ dùng ở màn admin, không trả ra API công khai. */
+export type AdminProduct = Product & { costPrice?: number | null; skuCosts?: Record<string, number | null> };
+
 export type Category = {
   id: string;
   slug: string;

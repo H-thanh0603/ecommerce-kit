@@ -3,6 +3,7 @@ import { listProducts } from "@/server/commerce";
 import { requireAdmin } from "@/server/auth";
 import { upsertProduct } from "@/server/commerce";
 import { withTenantHandler } from "@/server/request-tenant";
+import { withCosts } from "@/server/profit";
 import { publicError } from "@/server/errors";
 import { parseProductBody } from "@/server/product-input";
 
@@ -39,7 +40,7 @@ async function postHandler(req: Request) {
       after: { slug: product.slug, price: product.price, stock: product.stock, published: product.published },
       ip: req.headers.get("x-real-ip") || "",
     });
-    return NextResponse.json({ product });
+    return NextResponse.json({ product: (await withCosts([product]))[0] });
   } catch (e) {
     return NextResponse.json({ message: publicError(e) }, { status: 400 });
   }

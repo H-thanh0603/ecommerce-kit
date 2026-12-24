@@ -2,31 +2,37 @@
 
 import { useState } from "react";
 import { cartesianLabels } from "@/lib/variants";
-import type { Product } from "@/types";
+import type { AdminProduct } from "@/types";
 
 type Group = { id: string; name: string; options: string };
-type SkuDraft = { price: string; stock: string };
+type SkuDraft = { price: string; cost: string; stock: string };
 export type VariantPayload = {
   variants: { id: string; name: string; options: string[] }[];
-  skus: { label: string; price: number | null; stock: number; stockWas: number }[];
+  skus: { label: string; price: number | null; costPrice: number | null; stock: number; stockWas: number }[];
 };
 
 const splitOptions = (raw: string) => [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))];
+const text = (n?: number | null) => (n == null ? "" : String(n));
 const field = "rounded-lg border border-line bg-white px-2 py-1.5";
 
-export function useVariantDraft(product?: Product) {
+export function useVariantDraft(product?: AdminProduct) {
   const [groups, setGroups] = useState<Group[]>(
     () => product?.variants?.map((v) => ({ id: v.id, name: v.name, options: v.options.join(", ") })) ?? [],
   );
   const [drafts, setDrafts] = useState<Record<string, SkuDraft>>(() =>
-    Object.fromEntries((product?.skus ?? []).map((s) => [s.label, { price: s.price == null ? "" : String(s.price), stock: String(s.stock) }])),
+    Object.fromEntries(
+      (product?.skus ?? []).map((s) => [
+        s.label,
+        { price: text(s.price), cost: text(product?.skuCosts?.[s.label]), stock: String(s.stock) },
+      ]),
+    ),
   );
   const variants = groups
     .map((g) => ({ id: g.id, name: g.name.trim(), options: splitOptions(g.options) }))
     .filter((g) => g.name && g.options.length);
   const labels = cartesianLabels(variants);
   const saved = new Map((product?.skus ?? []).map((s) => [s.label, s.stock]));
-  const draftOf = (label: string): SkuDraft => drafts[label] ?? { price: "", stock: "0" };
+  const draftOf = (label: string): SkuDraft => drafts[label] ?? { price: "", cost: "", stock: "0" };
   const payload = (): VariantPayload => ({
     variants,
     skus: labels.map((label) => {
@@ -34,6 +40,7 @@ export function useVariantDraft(product?: Product) {
       return {
         label,
         price: d.price === "" ? null : Number(d.price),
+        costPrice: d.cost === "" ? null : Number(d.cost),
         stock: Number(d.stock || 0),
         stockWas: saved.get(label) ?? 0,
       };
@@ -44,7 +51,17 @@ export function useVariantDraft(product?: Product) {
   return { groups, setGroups, draftOf, setDrafts, labels, payload, removed };
 }
 
-export function VariantEditor({ draft, basePrice }: { draft: ReturnType<typeof useVariantDraft>; basePrice?: number }) {
+export function VariantEditor({
+  draft,
+  basePrice,
+  baseCost,
+  showCost,
+}: {
+  draft: ReturnType<typeof useVariantDraft>;
+  basePrice?: number;
+  baseCost?: number | null;
+  showCost?: boolean;
+}) {
   const { groups, setGroups, draftOf, setDrafts, labels, removed } = draft;
   const setGroup = (i: number, patch: Partial<Group>) =>
     setGroups((cur) => cur.map((g, k) => (k === i ? { ...g, ...patch } : g)));
@@ -79,6 +96,7 @@ export function VariantEditor({ draft, basePrice }: { draft: ReturnType<typeof u
               <tr>
                 <th className="py-1 pr-3 font-normal">Biến thể</th>
                 <th className="py-1 pr-3 text-right font-normal">Giá riêng (đ), trống = giá chung</th>
+                {showCost && <th className="py-1 pr-3 text-right font-normal">Giá vốn (đ)</th>}
                 <th className="py-1 text-right font-normal">Tồn</th>
               </tr>
             </thead>
@@ -91,6 +109,11 @@ export function VariantEditor({ draft, basePrice }: { draft: ReturnType<typeof u
                     <td className="py-1.5 pr-3 text-right">
                       <input type="number" min={0} step={1} value={d.price} onChange={(e) => setSku(label, { price: e.target.value })} placeholder={basePrice ? String(basePrice) : ""} aria-label={`Giá ${label}`} className={`${field} w-32 text-right tabular-nums`} />
                     </td>
+                    {showCost && (
+                      <td className="py-1.5 pr-3 text-right">
+                        <input type="number" min={0} step={1} value={d.cost} onChange={(e) => setSku(label, { cost: e.target.value })} placeholder={text(baseCost)} aria-label={`Giá vốn ${label}`} className={`${field} w-32 text-right tabular-nums`} />
+                      </td>
+                    )}
                     <td className="py-1.5 text-right">
                       <input type="number" min={0} step={1} value={d.stock} onChange={(e) => setSku(label, { stock: e.target.value })} aria-label={`Tồn ${label}`} className={`${field} w-24 text-right tabular-nums`} />
                     </td>

@@ -52,7 +52,13 @@ export default async function AdminRestock({
 
   const kpis = [
     { label: "Cần đặt hàng", value: String(summary.needAction), sub: `${summary.out} hết · ${summary.urgent} gấp · ${summary.reorder} đến lúc đặt` },
-    { label: "Vốn đọng (giá bán)", value: money(summary.idleValue), sub: `${summary.dead} không bán được · ${summary.overstock} tồn > 120 ngày` },
+    {
+      label: "Vốn đọng",
+      value: money(summary.idleValue),
+      sub:
+        `${summary.dead} không bán được · ${summary.overstock} tồn > 120 ngày` +
+        (summary.idleUncosted ? ` · ${summary.idleUncosted} SP chưa có giá vốn, tạm tính theo giá bán` : ""),
+    },
     { label: "Thời gian hàng về", value: `${leadDays} ngày`, sub: "Đổi theo nhà cung cấp của bạn" },
   ];
 

@@ -22,6 +22,7 @@ const productFields = z.object({
   description: z.string().max(20_000).optional(),
   price: int("Giá").optional(),
   compareAtPrice: nullable(int("Giá gốc")),
+  costPrice: nullable(int("Giá vốn")),
   images: list("\n").optional(),
   imageAlts: z.array(z.string().nullish().transform((v) => (v || "").slice(0, 200))).optional(),
   tags: list(",").optional(),
@@ -47,6 +48,7 @@ const productFields = z.object({
       z.object({
         label: z.string(),
         price: nullable(int("Giá biến thể")),
+        costPrice: nullable(int("Giá vốn biến thể")),
         stock: int("Tồn biến thể").optional(),
         stockWas: int("Tồn biến thể").optional(),
       }),

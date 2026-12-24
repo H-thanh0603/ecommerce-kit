@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { deleteProduct, setProductPublished, upsertProduct } from "@/server/commerce";
 import { withTenantHandler } from "@/server/request-tenant";
+import { withCosts } from "@/server/profit";
 import { publicError } from "@/server/errors";
 import { parseProductBody } from "@/server/product-input";
 
@@ -20,7 +21,7 @@ async function patchHandler(req: Request, { params }: { params: Promise<{ id: st
       entityId: id,
       after: { slug: product.slug, price: product.price, stock: product.stock },
     });
-    return NextResponse.json({ product });
+    return NextResponse.json({ product: (await withCosts([product]))[0] });
   } catch (e) {
     return NextResponse.json({ message: publicError(e) }, { status: 400 });
   }

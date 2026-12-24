@@ -297,6 +297,7 @@ export async function createOrder(input: CheckoutInput) {
       product: p,
       sku,
       price: skuPrice(p, sku),
+      cost: sku?.costPrice ?? p.costPrice,
       quantity: item.quantity,
       variantLabel: sku?.label || item.variantLabel || "",
     };
@@ -394,6 +395,8 @@ export async function createOrder(input: CheckoutInput) {
             price: l.price,
             quantity: l.quantity,
             variantLabel: l.variantLabel,
+            unit: l.product.unit,
+            costPrice: l.cost,
           })),
         },
       },

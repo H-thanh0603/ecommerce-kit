@@ -11,6 +11,7 @@ export const adminNavGroups: { title: string; items: AdminNavItem[] }[] = [
     title: "Bán hàng",
     items: [
       { href: "/admin", label: "Tổng quan" },
+      { href: "/admin/loi-nhuan", label: "Lãi gộp" },
       { href: "/admin/don-hang", label: "Đơn hàng" },
       { href: "/admin/san-pham", label: "Sản phẩm" },
       { href: "/admin/danh-muc", label: "Danh mục" },

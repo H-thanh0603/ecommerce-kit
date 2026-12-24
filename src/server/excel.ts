@@ -1,5 +1,6 @@
 import { getProductBySlug, listProducts, upsertProduct } from "@/server/commerce";
 import { publicError } from "@/server/errors";
+import { withCosts } from "@/server/profit";
 import { parseProductBody } from "@/server/product-input";
 
 // exceljs — thay xlsx (CVE) — admin-only route đã requireAdmin + size limit.
@@ -18,6 +19,7 @@ export async function exportProductsXlsx() {
     { header: "subtitle", key: "subtitle" },
     { header: "description", key: "description" },
     { header: "price", key: "price" },
+    { header: "cost", key: "cost" },
     { header: "stock", key: "stock" },
     { header: "category", key: "category" },
     { header: "tags", key: "tags" },
@@ -28,7 +30,7 @@ export async function exportProductsXlsx() {
   const pageSize = 48;
   for (let page = 1; ; page++) {
     const { items, pages } = await listProducts({ includeUnpublished: true, page, pageSize });
-    for (const p of items) {
+    for (const p of await withCosts(items)) {
       sheet.addRow({
         id: p.id,
         slug: p.slug,
@@ -36,6 +38,7 @@ export async function exportProductsXlsx() {
         subtitle: p.subtitle || "",
         description: p.description,
         price: p.price,
+        cost: p.costPrice ?? "",
         stock: p.stock,
         category: p.category,
         tags: p.tags.join(","),
@@ -96,6 +99,7 @@ export async function importProductsXlsx(buf: Buffer): Promise<ImportResult> {
         subtitle: get("subtitle"),
         description: get("description"),
         price: get("price"),
+        costPrice: get("cost"),
         stock: get("stock"),
         categorySlug: get("category"),
         tags: get("tags"),

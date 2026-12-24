@@ -298,6 +298,7 @@ export type ProductInput = {
   description?: string;
   price?: number;
   compareAtPrice?: number | null;
+  costPrice?: number | null;
   images?: string[];
   /** Alt text song song theo index với images ("" nếu trống) — phục vụ SEO/a11y. */
   imageAlts?: string[];
@@ -314,7 +315,7 @@ export type ProductInput = {
   published?: boolean;
   variants?: Product["variants"];
   /** Giá riêng / tồn theo nhãn biến thể ("Đen / S"). Nhãn không gửi = giữ nguyên. */
-  skus?: { label: string; price?: number | null; stock?: number; stockWas?: number }[];
+  skus?: { label: string; price?: number | null; costPrice?: number | null; stock?: number; stockWas?: number }[];
   attrs?: Record<string, string>;
   unit?: "cai" | "kg";
   weightGrams?: number;
@@ -369,7 +370,7 @@ export async function upsertProduct(data: ProductInput) {
   if (data.id && !current) throw new Error("Không tìm thấy sản phẩm");
   if (!data.slug.trim() || !data.name.trim()) throw new Error("Thiếu tên hoặc đường dẫn sản phẩm");
   if (!current && data.price === undefined) throw new Error("Thiếu giá sản phẩm");
-  for (const [label, n] of [["Giá", data.price], ["Tồn", data.stock], ["Giá gốc", data.compareAtPrice]] as const) {
+  for (const [label, n] of [["Giá", data.price], ["Tồn", data.stock], ["Giá gốc", data.compareAtPrice], ["Giá vốn", data.costPrice]] as const) {
     if (n != null && (!Number.isSafeInteger(n) || n < 0)) throw new Error(`${label} không hợp lệ`);
   }
 
@@ -399,6 +400,7 @@ export async function upsertProduct(data: ProductInput) {
     ...text,
     price: data.price,
     compareAtPrice: data.compareAtPrice,
+    costPrice: data.costPrice,
     optionsJson: data.variants ? JSON.stringify(data.variants) : undefined,
     searchText: normVi(
       [data.name, text.subtitle, text.description, text.tags.split(",").join(" "), Object.entries(attrs).map(([k, v]) => `${k} ${v}`).join(" ")].join(" "),
@@ -438,7 +440,7 @@ export async function upsertProduct(data: ProductInput) {
     for (const s of data.skus ?? []) {
       const sku = await tx.sku.findUnique({ where: { productId_label: { productId: saved.id, label: s.label } } });
       if (!sku) throw new Error(`Không có biến thể "${s.label}"`);
-      if (s.price !== undefined) await tx.sku.update({ where: { id: sku.id }, data: { price: s.price } });
+      await tx.sku.update({ where: { id: sku.id }, data: { price: s.price, costPrice: s.costPrice } });
       if (s.stock !== undefined) await adjustStockTx(tx, saved.id, sku, s.stock - (s.stockWas ?? sku.stock));
     }
     if (current && !hasSkus) {

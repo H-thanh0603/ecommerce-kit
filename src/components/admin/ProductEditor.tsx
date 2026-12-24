@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Category, Product } from "@/types";
+import type { AdminProduct, Category } from "@/types";
 import { useVariantDraft, VariantEditor } from "@/components/admin/VariantEditor";
 import { isoToVnInput, vnInputToIso } from "@/lib/format";
 import { btnPrimary } from "@/components/admin/buttons";
@@ -23,17 +23,20 @@ export function parseAttrs(raw: string): Record<string, string> {
 export function ProductEditor({
   categories,
   products,
+  showCost,
   initialEditId,
 }: {
   categories: Category[];
-  products: Product[];
+  products: AdminProduct[];
+  /** Giá vốn chỉ hiện với admin (nhân viên không lưu được sản phẩm). */
+  showCost?: boolean;
   initialEditId?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(Boolean(initialEditId));
   const [editId, setEditId] = useState<string>(initialEditId || "");
   // Bản vừa lưu (server trả về) mới hơn danh sách của trang → form mở lại đúng tồn / biến thể hiện tại.
-  const [saved, setSaved] = useState<{ product: Product; message: string } | null>(null);
+  const [saved, setSaved] = useState<{ product: AdminProduct; message: string } | null>(null);
   const [version, setVersion] = useState(0);
   const editing = saved?.product.id === editId ? saved.product : products.find((p) => p.id === editId);
 
@@ -67,6 +70,7 @@ export function ProductEditor({
           key={`${editId || "new"}:${version}`}
           categories={categories}
           editing={editing}
+          showCost={showCost}
           notice={editing && saved?.product.id === editing.id ? saved.message : ""}
           onSaved={(product, message) => {
             setSaved({ product, message });
@@ -83,13 +87,15 @@ export function ProductEditor({
 function ProductForm({
   categories,
   editing,
+  showCost,
   notice,
   onSaved,
 }: {
   categories: Category[];
-  editing?: Product;
+  editing?: AdminProduct;
+  showCost?: boolean;
   notice: string;
-  onSaved: (product: Product, message: string) => void;
+  onSaved: (product: AdminProduct, message: string) => void;
 }) {
   const [msg, setMsg] = useState(notice);
   const draft = useVariantDraft(editing);
@@ -122,6 +128,7 @@ function ProductForm({
       description: form.get("description"),
       price: Number(form.get("price")),
       compareAtPrice: String(form.get("compareAtPrice") || ""),
+      ...(showCost ? { costPrice: String(form.get("costPrice") || "") } : {}),
       unit: form.get("unit"),
       weightGrams: Number(form.get("weightGrams")),
       flashSaleStartsAt: vnInputToIso(form.get("flashSaleStartsAt")),
@@ -164,6 +171,9 @@ function ProductForm({
       <label className="grid gap-1 text-sm sm:col-span-2">Phụ đề<input name="subtitle" defaultValue={editing?.subtitle} className="rounded-xl border border-line px-3 py-2" /></label>
       <label className="grid gap-1 text-sm">Giá (đ)<input required name="price" type="number" min={0} step={1} defaultValue={editing?.price} className="rounded-xl border border-line px-3 py-2" /></label>
       <label className="grid gap-1 text-sm">Giá gốc (đ), để trống nếu không giảm<input name="compareAtPrice" type="number" min={0} step={1} defaultValue={editing?.compareAtPrice} className="rounded-xl border border-line px-3 py-2" /></label>
+      {showCost && (
+        <label className="grid gap-1 text-sm">Giá vốn (đ), chỉ admin thấy<input name="costPrice" type="number" min={0} step={1} defaultValue={editing?.costPrice ?? undefined} className="rounded-xl border border-line px-3 py-2" /></label>
+      )}
       {draft.labels.length === 0 && (
         <label className="grid gap-1 text-sm">Tồn{" "}<input required name="stock" type="number" min={0} step={1} defaultValue={editing?.stock} className="rounded-xl border border-line px-3 py-2" /></label>
       )}
@@ -184,7 +194,7 @@ function ProductForm({
         </select>
       </label>
       <label className="grid gap-1 text-sm">Thẻ, cách nhau bởi dấu phẩy<input name="tags" defaultValue={editing?.tags.join(", ")} className="rounded-xl border border-line px-3 py-2" /></label>
-      <VariantEditor draft={draft} basePrice={editing?.price} />
+      <VariantEditor draft={draft} basePrice={editing?.price} baseCost={editing?.costPrice} showCost={showCost} />
       <div className="grid gap-2 text-sm sm:col-span-2">
         <span>
           Ảnh — dòng đầu là <strong>ảnh chính</strong>, mỗi ảnh nên có alt text (SEO + người khiếm thị)

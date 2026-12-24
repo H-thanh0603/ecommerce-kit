@@ -58,6 +58,8 @@ model Product {
   searchTsv         Unsupported("tsvector")?  @map("search_tsv") @default(dbgenerated())
   price             Int
   compareAtPrice    Int?
+  /// Giá vốn (giá nhập) — chỉ admin thấy; null = chưa nhập.
+  costPrice         Int?
   tags              String          @default("")
   optionsJson       String          @default("[]")
   attrsJson         String          @default("{}")
@@ -112,6 +114,8 @@ model Sku {
   stock      Int         @default(0)
   /// Giá riêng của biến thể; null = theo Product.price.
   price      Int?
+  /// Giá vốn riêng; null = theo Product.costPrice.
+  costPrice  Int?
   orderItems OrderItem[]
   cartLines  CartLine[]
   stockMoves StockMovement[]
@@ -310,6 +314,10 @@ model OrderItem {
   price        Int
   quantity     Int
   variantLabel String  @default("")
+  /// Đơn vị bán lúc đặt ("kg" → quantity tính bằng gram).
+  unit         String  @default("cai")
+  /// Giá vốn chụp lúc bán — đổi giá nhập sau này không làm sai lãi đơn cũ.
+  costPrice    Int?
 
   @@index([orderId])
 }

@@ -77,7 +77,10 @@ export function toProduct(row: ProductRow): Product {
     flashSaleEndsAt: row.flashSaleEndsAt?.toISOString(),
     published: row.published,
     variants: variants.length ? variants : undefined,
-    skus: row.skus && sortSkus(row.skus, variants),
+    // Chọn đích danh từng trường: dòng DB có cả giá vốn, không được đi ra API công khai.
+    skus:
+      row.skus &&
+      sortSkus(row.skus, variants).map((k) => ({ id: k.id, label: k.label, stock: k.stock, price: k.price })),
     attrs: Object.keys(attrs).length ? attrs : undefined,
     unit: row.unit === "kg" ? "kg" : "cai",
     weightGrams: row.weightGrams,
@@ -170,6 +173,7 @@ export function toOrder(row: {
     quantity: number;
     variantLabel: string;
     skuId?: string | null;
+    unit?: string;
   }>;
 }): Order {
   return {
@@ -190,6 +194,7 @@ export function toOrder(row: {
         quantity: i.quantity,
         variantLabel: i.variantLabel || undefined,
         skuId: i.skuId || undefined,
+        unit: i.unit === "kg" ? "kg" : "cai",
       }),
     ),
     subtotal: row.subtotal,

@@ -114,5 +114,6 @@ export const moduleCatalog = [
   { id: "admin-command-palette", name: "Command palette ⌘K (admin)", flag: "commandPalette", files: ["src/components/admin/CommandPalette.tsx", "src/lib/admin-nav.ts", "src/server/admin-search.ts"] },
   { id: "admin-saved-views", name: "Bộ lọc lưu sẵn (admin)", flag: "savedViews", files: ["src/components/admin/SavedViews.tsx", "src/server/admin-views.ts"] },
   { id: "cod-risk", name: "COD Risk Shield — chống bom hàng", flag: "codRisk", files: ["src/lib/cod-risk.ts", "src/server/cod-risk.ts", "src/components/admin/CodRisk.tsx"] },
+  { id: "profit", name: "Giá vốn & lãi gộp", included: true, files: ["src/lib/profit.ts", "src/server/profit.ts", "src/app/admin/loi-nhuan"] },
   { id: "restock-forecast", name: "Dự báo nhập hàng", flag: "restockForecast", files: ["src/lib/forecast.ts", "src/server/restock.ts", "src/app/admin/nhap-hang", "src/app/api/restock"] },
 ] as const;
