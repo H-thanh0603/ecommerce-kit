@@ -112,7 +112,13 @@ async function cancelOrderReversalTx(tx: Prisma.TransactionClient, orderId: stri
   }
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatus, actorEmail = "") {
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus,
+  actorEmail = "",
+  /** Cron tự hủy: bỏ qua nếu tiền vừa về giữa lúc quét và lúc hủy. */
+  opts?: { onlyIfUnpaid?: boolean },
+) {
   const prior = await prisma.order.findUnique({ where: { id }, select: { status: true } });
   if (!prior) throw new Error("Không tìm thấy đơn hàng");
   if (prior.status === status) {
@@ -131,7 +137,7 @@ export async function updateOrderStatus(id: string, status: OrderStatus, actorEm
     // và không ghi đè nếu đơn vừa chuyển sang trạng thái kết thúc khác (vd completed).
     row = await prisma.$transaction(async (tx) => {
       const claimed = await tx.order.updateMany({
-        where: { id, status: prior.status },
+        where: { id, status: prior.status, ...(opts?.onlyIfUnpaid ? { paymentStatus: { not: "paid" } } : {}) },
         data: { status },
       });
       if (claimed.count !== 1) {
@@ -458,6 +464,12 @@ export async function createOrder(input: CheckoutInput) {
 /** Đơn pending quá N giờ (khách bỏ ngang ở trang gateway) → cron auto-cancel + hoàn tồn. */
 export const PENDING_AUTO_CANCEL_HOURS = 24;
 
+/**
+ * Chỉ các cổng chuyển hướng: không trả tiền ngay = bỏ ngang. COD chờ shop gọi xác nhận, chuyển khoản/VietQR
+ * chờ đối soát — đơn hợp lệ, quá 24h (cuối tuần, lễ) cũng KHÔNG được tự hủy.
+ */
+export const REDIRECT_PAYMENT_METHODS = ["vnpay", "momo", "payos", "stripe"];
+
 export async function cancelStalePendingOrders(
   olderThanHours = PENDING_AUTO_CANCEL_HOURS,
   opts?: { onlyIds?: string[] },
@@ -466,17 +478,24 @@ export async function cancelStalePendingOrders(
   const stale = await prisma.order.findMany({
     where: {
       status: "pending",
+      paymentMethod: { in: REDIRECT_PAYMENT_METHODS },
       paymentStatus: { not: "paid" },
       createdAt: { lt: cutoff },
       ...(opts?.onlyIds?.length ? { id: { in: opts.onlyIds } } : {}),
     },
-    select: { id: true },
+    select: { id: true, code: true },
+    orderBy: { createdAt: "asc" },
     take: 200,
   });
   let cancelled = 0;
   for (const o of stale) {
-    const row = await updateOrderStatus(o.id, "cancelled", "auto-expire");
-    if (row.status === "cancelled") cancelled += 1;
+    try {
+      const row = await updateOrderStatus(o.id, "cancelled", "auto-expire", { onlyIfUnpaid: true });
+      if (row.status === "cancelled") cancelled += 1;
+    } catch (e) {
+      // 1 đơn lỗi (vừa được trả tiền / admin vừa xử lý) không chặn các đơn còn lại.
+      console.error(`[auto-expire] ${o.code}:`, e instanceof Error ? e.message : e);
+    }
   }
   return { checked: stale.length, cancelled };
 }

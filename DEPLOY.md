@@ -63,7 +63,11 @@ chỉ cần thêm env `CRON_SECRET` (trùng giá trị gọi đi). VPS: thêm cr
 ```bash
 0 8 * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://domain/api/cron/abandoned-cart
 0 3 * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://domain/api/cron/retention
+0 * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://domain/api/cron/housekeeping
 ```
+
+Housekeeping (mỗi giờ) hủy đơn **cổng online** (VNPay/MoMo/PayOS/Stripe) bỏ ngang quá 24h + hoàn tồn, gửi lại
+mail lỗi. Đơn COD / chuyển khoản / VietQR chờ shop xác nhận, không tự hủy.
 
 Retention tự xóa `PasswordReset` hết hạn/>7 ngày, redact body mail token sau 24h,
 xóa `MailLog` >30 ngày.
