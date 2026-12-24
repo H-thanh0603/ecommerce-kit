@@ -1,5 +1,6 @@
 import type { Article, CartItem, Category, Order, Product, ProductVariant, Review } from "@/types";
 import { isFlashLive } from "@/lib/format";
+import { cartesianLabels } from "@/lib/variants";
 
 export function parseJson<T>(raw: string, fallback: T): T {
   try {
@@ -7,6 +8,13 @@ export function parseJson<T>(raw: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/** Biến thể theo đúng thứ tự khai báo phân loại — DB trả thứ tự bất kỳ, đổi sau mỗi lần cập nhật tồn. */
+function sortSkus<T extends { label: string }>(skus: T[], variants: ProductVariant[]): T[] {
+  const at = new Map(cartesianLabels(variants).map((l, i) => [l, i]));
+  const rank = (s: T) => at.get(s.label) ?? at.size;
+  return [...skus].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
 }
 
 type ProductRow = {
@@ -33,7 +41,7 @@ type ProductRow = {
   weightGrams: number;
   category: { slug: string };
   images?: { url: string; sort: number; alt?: string }[];
-  skus?: { id: string; label: string; stock: number }[];
+  skus?: { id: string; label: string; stock: number; price: number | null }[];
 };
 
 export function toProduct(row: ProductRow): Product {
@@ -64,11 +72,12 @@ export function toProduct(row: ProductRow): Product {
     sold: row.sold,
     featured: row.featured,
     flashSale: isFlashLive(flash),
+    flashSaleEnabled: row.flashSale,
     flashSaleStartsAt: row.flashSaleStartsAt?.toISOString(),
     flashSaleEndsAt: row.flashSaleEndsAt?.toISOString(),
     published: row.published,
     variants: variants.length ? variants : undefined,
-    skus: row.skus,
+    skus: row.skus && sortSkus(row.skus, variants),
     attrs: Object.keys(attrs).length ? attrs : undefined,
     unit: row.unit === "kg" ? "kg" : "cai",
     weightGrams: row.weightGrams,

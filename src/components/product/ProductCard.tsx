@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/lib/wishlist";
 import { useCompare } from "@/lib/compare";
+import { defaultPicked, priceRange, resolveSelection, skuPrice } from "@/lib/variants";
 import type { Product } from "@/types";
 import { IconHeart, IconHeartFill, IconStar } from "@/components/icons";
 import { SmartImage } from "@/components/ui/SmartImage";
@@ -19,33 +20,25 @@ export function ProductCard({ product }: { product: Product }) {
   const wishlist = useWishlist();
   const compare = useCompare();
   const [quickOpen, setQuickOpen] = useState(false);
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string>>(() => defaultPicked(product));
 
-  const variantLabel = useMemo(() => {
-    if (!product.variants?.length) return undefined;
-    return product.variants.map((v) => picked[v.id] || v.options[0]).join(" / ");
-  }, [picked, product.variants]);
-
-  const sku = useMemo(
-    () => (variantLabel ? product.skus?.find((s) => s.label === variantLabel) : product.skus?.[0]),
-    [product.skus, variantLabel],
-  );
-  const activeStock = sku?.stock ?? product.stock;
+  const { label: variantLabel, sku } = useMemo(() => resolveSelection(product, picked), [product, picked]);
+  const activeStock = sku?.stock ?? (product.skus?.length ? 0 : product.stock);
+  const range = priceRange(product);
 
   const loved = wishlist.has(product.id);
   const compared = compare.has(product.id);
   const secondImg = product.images[1];
   const off =
-    product.compareAtPrice && product.compareAtPrice > product.price
-      ? Math.round((1 - product.price / product.compareAtPrice) * 100)
+    product.compareAtPrice && product.compareAtPrice > range.min
+      ? Math.round((1 - range.min / product.compareAtPrice) * 100)
       : 0;
 
-  const handleQuickAdd = (usePicked = false) => {
+  const handleQuickAdd = () => {
     const qty = product.unit === "kg" ? 100 : 1;
-    const label = usePicked ? variantLabel : undefined;
-    const skuId = usePicked ? sku?.id : product.skus?.[0]?.id;
-    const avail = usePicked ? activeStock : product.stock;
-    if (avail < qty) {
+    const label = variantLabel;
+    const skuId = sku?.id;
+    if (activeStock < qty) {
       toast.error("Sản phẩm tạm hết hàng");
       return;
     }
@@ -123,7 +116,7 @@ export function ProductCard({ product }: { product: Product }) {
 
           <button
             type="button"
-            onClick={() => handleQuickAdd(false)}
+            onClick={() => handleQuickAdd()}
             className="absolute inset-x-3 bottom-3 flex items-center justify-center gap-1.5 rounded-full bg-primary/95 py-2.5 text-xs font-medium text-white shadow-md backdrop-blur-xs transition hover:bg-primary sm:translate-y-3 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 sm:group-focus-within:translate-y-0 sm:group-focus-within:opacity-100"
           >
             <ShoppingBag className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -137,7 +130,10 @@ export function ProductCard({ product }: { product: Product }) {
           </Link>
           {product.subtitle && <p className="text-xs text-muted">{product.subtitle}</p>}
           <div className="flex items-center gap-2">
-            <p className="font-medium text-primary tabular">{money(product.price)}</p>
+            <p className="font-medium text-primary tabular">
+              {range.max > range.min ? "Từ " : ""}
+              {money(range.min)}
+            </p>
             {product.compareAtPrice ? (
               <p className="text-sm text-muted line-through tabular">{money(product.compareAtPrice)}</p>
             ) : null}
@@ -193,7 +189,7 @@ export function ProductCard({ product }: { product: Product }) {
                 <h3 className="mt-1 font-serif text-2xl text-primary">{product.name}</h3>
                 {product.subtitle && <p className="mt-1 text-sm text-muted">{product.subtitle}</p>}
                 <div className="mt-4 flex items-baseline gap-2.5">
-                  <span className="font-serif text-2xl text-primary tabular">{money(product.price)}</span>
+                  <span className="font-serif text-2xl text-primary tabular">{money(skuPrice(product, sku))}</span>
                   {product.compareAtPrice ? (
                     <span className="text-sm text-muted line-through tabular">{money(product.compareAtPrice)}</span>
                   ) : null}
@@ -238,7 +234,7 @@ export function ProductCard({ product }: { product: Product }) {
                   type="button"
                   disabled={activeStock <= 0}
                   onClick={() => {
-                    handleQuickAdd(true);
+                    handleQuickAdd();
                     setQuickOpen(false);
                   }}
                   className="flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-sm font-medium text-white shadow-sm hover:bg-primary/90 disabled:opacity-50"

@@ -8,6 +8,8 @@ export type ProductSku = {
   id: string;
   label: string;
   stock: number;
+  /** Giá riêng; null = theo giá sản phẩm (đọc qua `skuPrice`). */
+  price?: number | null;
 };
 
 export type Product = {
@@ -28,7 +30,10 @@ export type Product = {
   stock: number;
   sold: number;
   featured?: boolean;
+  /** Đang trong khung giờ sale. */
   flashSale?: boolean;
+  /** Admin đã bật cờ sale (kể cả chưa tới giờ / đã hết giờ) — form sửa phải đọc cờ này. */
+  flashSaleEnabled?: boolean;
   flashSaleStartsAt?: string;
   flashSaleEndsAt?: string;
   published?: boolean;

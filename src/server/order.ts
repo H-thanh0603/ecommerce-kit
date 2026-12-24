@@ -11,6 +11,7 @@ import { isFeatureOn } from "@/server/settings";
 import { defaultWarehouse } from "@/server/warehouse";
 import { grantOrderPointsTx, spendPointsTx } from "@/server/membership";
 import { productInclude } from "@/server/product-include";
+import { skuPrice } from "@/lib/variants";
 import { ORDER_TRANSITIONS, type CartItem, type OrderStatus } from "@/types";
 import { randomBytes } from "crypto";
 import type { Prisma } from "@prisma/client";
@@ -295,6 +296,7 @@ export async function createOrder(input: CheckoutInput) {
     return {
       product: p,
       sku,
+      price: skuPrice(p, sku),
       quantity: item.quantity,
       variantLabel: sku?.label || item.variantLabel || "",
     };
@@ -305,7 +307,7 @@ export async function createOrder(input: CheckoutInput) {
       lines: lines.map((l) => ({
         productId: l.product.id,
         skuId: l.sku?.id,
-        price: l.product.price,
+        price: l.price,
         quantity: l.quantity,
         unit: l.product.unit,
         weightGrams: l.product.weightGrams,
@@ -389,7 +391,7 @@ export async function createOrder(input: CheckoutInput) {
             slug: l.product.slug,
             name: l.product.name,
             image: l.product.images[0]?.url || "",
-            price: l.product.price,
+            price: l.price,
             quantity: l.quantity,
             variantLabel: l.variantLabel,
           })),

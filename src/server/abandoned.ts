@@ -1,5 +1,7 @@
 import { prisma } from "@/server/db";
 import { sendMail } from "@/server/mail";
+import { skuPrice } from "@/lib/variants";
+import { lineAmount } from "@/types";
 
 export const ABANDONED_AFTER_HOURS = 24;
 export const ABANDONED_REMIND_EVERY_HOURS = 72;
@@ -20,7 +22,8 @@ export async function findAbandonedCarts(olderThanHours = ABANDONED_AFTER_HOURS)
   const stale = await prisma.cartLine.findMany({
     where: { updatedAt: { lt: cutoff } },
     include: {
-      product: { select: { name: true, price: true } },
+      product: { select: { name: true, price: true, unit: true } },
+      sku: { select: { price: true } },
       user: { select: { id: true, email: true, name: true } },
     },
   });
@@ -34,8 +37,9 @@ export async function findAbandonedCarts(olderThanHours = ABANDONED_AFTER_HOURS)
       total: 0,
       oldest: l.updatedAt,
     };
-    cur.lines.push({ name: l.product.name, quantity: l.quantity, price: l.product.price });
-    cur.total += l.product.price * l.quantity;
+    const price = skuPrice(l.product, l.sku);
+    cur.lines.push({ name: l.product.name, quantity: l.quantity, price });
+    cur.total += lineAmount(price, l.quantity, l.product.unit);
     if (l.updatedAt < cur.oldest) cur.oldest = l.updatedAt;
     byUser.set(l.userId, cur);
   }

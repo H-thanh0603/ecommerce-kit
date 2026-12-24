@@ -69,7 +69,14 @@ export async function shopStats(rangeDays: StatsRangeDays = 7) {
     prisma.order.groupBy({ by: ["status"], _count: true, _sum: { total: true } }),
     prisma.product.count({ where: { published: true } }),
     prisma.product.findMany({
-      where: { published: true, stock: { lte: LOW_STOCK_THRESHOLD } },
+      // SP có biến thể: tồn nằm ở SKU, cột Product.stock không dùng.
+      where: {
+        published: true,
+        OR: [
+          { skus: { none: {} }, stock: { lte: LOW_STOCK_THRESHOLD } },
+          { skus: { some: { stock: { lte: LOW_STOCK_THRESHOLD } } } },
+        ],
+      },
       orderBy: { stock: "asc" },
       take: 8,
       include: productInclude,

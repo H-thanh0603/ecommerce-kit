@@ -5,25 +5,19 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { AnalyticsEvents, trackEvent } from "@/lib/analytics";
-import type { Product } from "@/types";
+import { useVariantSelection } from "@/components/product/VariantSelection";
 
 /**
  * Thanh mua cố định dưới màn hình mobile (chuẩn TMĐT VN):
  * giá + tồn + "Thêm vào giỏ" + "Mua ngay" (thêm giỏ rồi nhảy sang thanh toán).
- * Dùng biến thể mặc định (option đầu của từng nhóm) — giống AddToCart khi chưa chọn gì.
+ * Dùng đúng biến thể khách đang chọn trên trang.
  */
-export function StickyBuyBar({ product }: { product: Product }) {
+export function StickyBuyBar() {
+  const { product, label: variantLabel, sku, stock, price } = useVariantSelection();
   const { add } = useCart();
   const router = useRouter();
   const [msg, setMsg] = useState("");
   const step = product.unit === "kg" ? 100 : 1;
-  const variantLabel = product.variants?.length
-    ? product.variants.map((v) => v.options[0]).join(" / ")
-    : undefined;
-  const sku = variantLabel
-    ? product.skus?.find((s) => s.label === variantLabel)
-    : product.skus?.[0];
-  const stock = sku?.stock ?? product.stock;
 
   const addNow = () => {
     if (stock < step) {
@@ -35,7 +29,7 @@ export function StickyBuyBar({ product }: { product: Product }) {
       productId: product.id,
       slug: product.slug,
       qty: step,
-      price: product.price,
+      price,
       variant: variantLabel,
     });
     return true;
@@ -45,8 +39,8 @@ export function StickyBuyBar({ product }: { product: Product }) {
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur md:hidden">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate text-base font-medium">{money(product.price)}</p>
-          <p className="text-xs text-muted">{stock > 0 ? `Còn ${stock}` : "Hết hàng"}</p>
+          <p className="truncate text-base font-medium">{money(price)}</p>
+          <p className="text-xs text-muted">{variantLabel ? `${variantLabel} · ` : ""}{stock > 0 ? `Còn ${stock}` : "Hết hàng"}</p>
         </div>
         <div className="flex items-center gap-2">
           <button

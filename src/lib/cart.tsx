@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { skuPrice } from "@/lib/variants";
 import { lineAmount, type CartItem, type Product } from "@/types";
 
 const KEY = "atelier.cart.v1";
@@ -64,12 +65,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const add = useCallback(
     (product: Product, quantity = 1, variantLabel?: string, skuId?: string) => {
+      const price = skuPrice(product, product.skus?.find((s) => (skuId ? s.id === skuId : s.label === variantLabel)));
       setItems((prev) => {
         const found = prev.find((i) => sameLine(i, product.id, variantLabel));
         if (found) {
           return prev.map((i) =>
             sameLine(i, product.id, variantLabel)
-              ? { ...i, quantity: i.quantity + quantity, skuId: skuId || i.skuId }
+              ? { ...i, quantity: i.quantity + quantity, skuId: skuId || i.skuId, price }
               : i,
           );
         }
@@ -80,7 +82,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             slug: product.slug,
             name: product.name,
             image: product.images[0],
-            price: product.price,
+            price,
             quantity,
             variantLabel,
             skuId,

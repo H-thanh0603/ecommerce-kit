@@ -1,6 +1,7 @@
 import { prisma } from "@/server/db";
 import { toProduct } from "@/server/map";
 import { productInclude } from "@/server/product-include";
+import { skuPrice } from "@/lib/variants";
 import type { CartItem } from "@/types";
 
 export async function syncCart(userId: string, items: CartItem[]) {
@@ -29,10 +30,11 @@ export async function loadCart(userId: string): Promise<CartItem[]> {
       slug: p.slug,
       name: p.name,
       image: p.images[0] || "",
-      price: p.price,
+      price: skuPrice(p, p.skus?.find((s) => s.id === r.skuId)),
       quantity: r.quantity,
       variantLabel: r.variantLabel || undefined,
       skuId: r.skuId || undefined,
+      unit: p.unit,
     };
   });
 }

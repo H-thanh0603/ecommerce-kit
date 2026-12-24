@@ -96,3 +96,13 @@ export function normVi(raw: string) {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** ISO → giá trị ô `datetime-local` theo giờ Việt Nam (không phụ thuộc múi giờ máy). */
+export function isoToVnInput(iso?: string | null): string {
+  return iso ? new Date(new Date(iso).getTime() + 7 * 3_600_000).toISOString().slice(0, 16) : "";
+}
+
+/** Ngược lại: giá trị ô `datetime-local` (giờ VN) → ISO; để trống = null. */
+export function vnInputToIso(value: unknown): string | null {
+  return typeof value === "string" && value ? new Date(`${value}:00+07:00`).toISOString() : null;
+}

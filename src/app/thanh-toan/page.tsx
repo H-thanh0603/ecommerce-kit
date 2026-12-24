@@ -8,9 +8,10 @@ import { enabledPayments, siteConfig, type PayFlag } from "@/config/site";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
 import { useFeatures } from "@/lib/features";
-import { discountAmount, money, shippingFee, vietQrUrl } from "@/lib/format";
+import { discountAmount, money, qtyLabel, shippingFee, vietQrUrl } from "@/lib/format";
 import { AnalyticsEvents, trackEvent } from "@/lib/analytics";
 import { clearBundleId, readBundleId } from "@/components/bundle/AddBundleButton";
+import { lineAmount } from "@/types";
 import { checkoutFormSchema, fieldErrors } from "@/lib/validators";
 
 type Coupon = { code: string; type: "percent" | "fixed" | "shipping"; value: number; minOrder: number };
@@ -371,9 +372,9 @@ function CheckoutInner() {
             {items.map((i) => (
               <li key={i.productId + i.variantLabel} className="flex justify-between gap-3">
                 <span>
-                  {i.name} × {i.quantity}
+                  {i.name}{i.variantLabel ? ` (${i.variantLabel})` : ""} {qtyLabel(i.quantity, i.unit)}
                 </span>
-                <span>{money(i.price * i.quantity)}</span>
+                <span className="shrink-0 tabular-nums">{money(lineAmount(i.price, i.quantity, i.unit))}</span>
               </li>
             ))}
           </ul>

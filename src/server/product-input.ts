@@ -27,6 +27,31 @@ const productFields = z.object({
   tags: list(",").optional(),
   categorySlug: z.string().optional(),
   stock: int("Tồn").optional(),
+  stockWas: int("Tồn").optional(),
+  variants: z
+    .array(
+      z.object({
+        id: z.string().max(40).optional(),
+        name: z.string().trim().min(1, "Phân loại thiếu tên").max(40),
+        options: z
+          // " / " là dấu ghép nhãn biến thể ("Đen / S") nên không được nằm trong lựa chọn.
+          .array(z.string().trim().min(1).max(40).refine((s) => !s.includes(" / "), 'Lựa chọn không được chứa " / "'))
+          .min(1, "Phân loại chưa có lựa chọn"),
+      }),
+    )
+    .max(3, "Tối đa 3 phân loại")
+    .transform((gs) => gs.map((g, i) => ({ ...g, id: g.id || `v${i + 1}` })))
+    .optional(),
+  skus: z
+    .array(
+      z.object({
+        label: z.string(),
+        price: nullable(int("Giá biến thể")),
+        stock: int("Tồn biến thể").optional(),
+        stockWas: int("Tồn biến thể").optional(),
+      }),
+    )
+    .optional(),
   featured: z.boolean().optional(),
   flashSale: z.boolean().optional(),
   flashSaleStartsAt: nullable(z.coerce.date({ message: "Ngày bắt đầu sale không hợp lệ" })),

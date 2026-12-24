@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
+import { skuPrice } from "@/lib/variants";
+import { lineAmount } from "@/types";
 import { getTenantSchema } from "@/server/tenant-context";
 import { getEffectiveSiteConfig } from "@/server/settings";
 import {
@@ -146,20 +148,25 @@ export type CheckoutRiskInput = {
   customer: string;
   address: string;
   userId?: string;
-  items: { productId: string; quantity: number }[];
+  items: { productId: string; quantity: number; skuId?: string; variantLabel?: string }[];
 };
 
 /** Chấm rủi ro TRƯỚC khi tạo đơn COD. Giá lấy từ DB — không tin giá client. */
 export async function assessCheckoutCodRisk(input: CheckoutRiskInput, now = new Date()): Promise<CodRisk> {
   const ids = [...new Set(input.items.map((i) => i.productId))];
   const [products, site, baseRate, rows] = await Promise.all([
-    prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, price: true } }),
+    prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, price: true, unit: true, skus: { select: { id: true, label: true, price: true } } } }),
     getEffectiveSiteConfig(),
     shopRefusalBaseRate(now),
     loadHistory([{ phone: input.phone, email: input.email, createdAt: now }]),
   ]);
-  const price = new Map(products.map((p) => [p.id, p.price]));
-  const subtotal = input.items.reduce((s, i) => s + (price.get(i.productId) ?? 0) * i.quantity, 0);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const subtotal = input.items.reduce((s, i) => {
+    const p = byId.get(i.productId);
+    if (!p) return s;
+    const sku = p.skus.find((k) => (i.skuId ? k.id === i.skuId : k.label === i.variantLabel));
+    return s + lineAmount(skuPrice(p, sku), i.quantity, p.unit);
+  }, 0);
   return scoreCodRisk({
     phone: input.phone,
     customer: input.customer,

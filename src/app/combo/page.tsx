@@ -3,6 +3,8 @@ import Link from "next/link";
 import { listBundles } from "@/server/bundle";
 import { getProductById } from "@/server/catalog";
 import { money } from "@/lib/format";
+import { skuPrice } from "@/lib/variants";
+import { lineAmount } from "@/types";
 import { isFeatureOn } from "@/server/settings";
 import { AddBundleButton } from "@/components/bundle/AddBundleButton";
 
@@ -33,8 +35,12 @@ export default async function ComboPage() {
       sum: 0,
     })),
   );
+  const amount = (x: (typeof detailed)[number]["products"][number]) => {
+    const p = x.product!;
+    return lineAmount(skuPrice(p, p.skus?.find((s) => s.id === x.line.skuId)), x.line.quantity, p.unit);
+  };
   for (const d of detailed) {
-    d.sum = d.products.reduce((s, x) => s + x.product!.price * x.line.quantity, 0);
+    d.sum = d.products.reduce((s, x) => s + amount(x), 0);
   }
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -46,7 +52,7 @@ export default async function ComboPage() {
             <ul className="mt-3 space-y-1 text-sm text-muted">
               {b.products.map((x) => (
                 <li key={x.line.productId + (x.line.skuId || "")}>
-                  {x.product!.name} × {x.line.quantity} — {money(x.product!.price * x.line.quantity)}
+                  {x.product!.name} × {x.line.quantity} — {money(amount(x))}
                 </li>
               ))}
             </ul>

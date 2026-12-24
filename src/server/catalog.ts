@@ -1,10 +1,11 @@
 import { prisma } from "@/server/db";
 import { parseJson, toArticle, toCategory, toProduct, toReview } from "@/server/map";
 import { normVi } from "@/lib/format";
+import { cartesianLabels } from "@/lib/variants";
 import { Prisma } from "@prisma/client";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { getTenantSchema, runWithTenant } from "@/server/tenant-context";
-import type { Product, ProductVariant } from "@/types";
+import type { Product } from "@/types";
 
 const productInclude = { category: true, images: true, skus: true } as const;
 
@@ -22,16 +23,6 @@ export async function matchProductIds(q: string, limit = 500): Promise<string[]>
     Prisma.sql`SELECT "id" FROM "Product" WHERE "search_tsv" @@ to_tsquery('simple', ${tsquery}) LIMIT ${limit}`,
   );
   return rows.map((r) => r.id);
-}
-
-function cartesianLabels(groups: ProductVariant[]) {
-  if (!groups.length) return [] as string[];
-  return groups
-    .reduce<string[][]>((acc, g) => {
-      if (!acc.length) return g.options.map((o) => [o]);
-      return acc.flatMap((prefix) => g.options.map((o) => [...prefix, o]));
-    }, [])
-    .map((p) => p.join(" / "));
 }
 
 export async function listCategories() {
@@ -314,16 +305,57 @@ export type ProductInput = {
   categorySlug?: string;
   /** Tồn của SP không biến thể. SP có biến thể quản tồn theo từng SKU nên bỏ qua khi sửa. */
   stock?: number;
+  /** Tồn lúc mở form: chỉ áp phần CHÊNH LỆCH, đơn bán ra trong lúc đang sửa không bị cộng ngược lại. */
+  stockWas?: number;
   featured?: boolean;
   flashSale?: boolean;
   flashSaleStartsAt?: Date | null;
   flashSaleEndsAt?: Date | null;
   published?: boolean;
   variants?: Product["variants"];
+  /** Giá riêng / tồn theo nhãn biến thể ("Đen / S"). Nhãn không gửi = giữ nguyên. */
+  skus?: { label: string; price?: number | null; stock?: number; stockWas?: number }[];
   attrs?: Record<string, string>;
   unit?: "cai" | "kg";
   weightGrams?: number;
 };
+
+const MAX_SKUS = 100;
+
+/** Tạo biến thể còn thiếu, xóa biến thể không còn trong cấu hình. Biến thể đang có giữ nguyên tồn và giá. */
+async function syncSkusTx(tx: Prisma.TransactionClient, productId: string, labels: string[], initialStock: number) {
+  const gone = await tx.sku.findMany({ where: { productId, label: { notIn: labels } }, select: { id: true, label: true } });
+  if (gone.length) {
+    // Xóa biến thể đang nằm trong đơn chưa xong thì hủy đơn sẽ hoàn tồn sai chỗ.
+    const busy = await tx.orderItem.findFirst({
+      where: { skuId: { in: gone.map((g) => g.id) }, order: { status: { notIn: ["completed", "cancelled"] } } },
+      select: { variantLabel: true, order: { select: { code: true } } },
+    });
+    if (busy) throw new Error(`Biến thể "${busy.variantLabel}" đang nằm trong đơn ${busy.order.code} chưa xong — xử lý đơn trước khi xóa`);
+    await tx.sku.deleteMany({ where: { id: { in: gone.map((g) => g.id) } } });
+  }
+  // SP mới: chia đều tồn ban đầu cho các SKU. SP cũ: SKU mới bắt đầu từ 0.
+  const initial = Math.floor(initialStock / Math.max(1, labels.length));
+  await tx.sku.createMany({ data: labels.map((label) => ({ productId, label, stock: initial })), skipDuplicates: true });
+  await tx.warehouseStock.deleteMany({ where: { productId, skuKey: { notIn: labels.length ? labels : [""] } } });
+}
+
+/** Admin chỉnh tồn: cộng/trừ chênh lệch, không cho âm, ghi sổ kho và đồng bộ kho mặc định. */
+async function adjustStockTx(tx: Prisma.TransactionClient, productId: string, sku: { id: string; label: string } | null, delta: number) {
+  if (!delta) return;
+  const enough = { stock: { gte: -delta } };
+  const change = { stock: { increment: delta } };
+  const hit = sku
+    ? await tx.sku.updateMany({ where: { id: sku.id, ...enough }, data: change })
+    : await tx.product.updateMany({ where: { id: productId, ...enough }, data: change });
+  if (hit.count !== 1) throw new Error(`Tồn${sku ? ` "${sku.label}"` : ""} vừa thay đổi do có đơn mới — tải lại trang rồi sửa`);
+  await tx.stockMovement.create({ data: { productId, skuId: sku?.id, delta, reason: "adjust", ref: "admin" } });
+  const wh = await tx.warehouseStock.findFirst({
+    where: { productId, skuKey: sku?.label ?? "", warehouse: { isDefault: true } },
+    select: { id: true, stock: true },
+  });
+  if (wh) await tx.warehouseStock.update({ where: { id: wh.id }, data: { stock: Math.max(0, wh.stock + delta) } });
+}
 
 /**
  * Tạo / sửa sản phẩm. Khi SỬA (có `id`): trường `undefined` = GIỮ NGUYÊN giá trị trong DB —
@@ -349,6 +381,10 @@ export async function upsertProduct(data: ProductInput) {
   }
 
   const labels = data.variants ? cartesianLabels(data.variants) : [];
+  if (labels.length > MAX_SKUS) throw new Error(`Tối đa ${MAX_SKUS} biến thể mỗi sản phẩm`);
+  if (new Set(labels).size !== labels.length) throw new Error("Phân loại có lựa chọn trùng nhau");
+  const hadSkus = Boolean(current?.skus.length);
+  const hasSkus = data.variants ? labels.length > 0 : hadSkus;
   const text = {
     subtitle: data.subtitle ?? current?.subtitle ?? "",
     description: data.description ?? current?.description ?? "",
@@ -367,7 +403,8 @@ export async function upsertProduct(data: ProductInput) {
     searchText: normVi(
       [data.name, text.subtitle, text.description, text.tags.split(",").join(" "), Object.entries(attrs).map(([k, v]) => `${k} ${v}`).join(" ")].join(" "),
     ),
-    stock: current?.skus.length ? undefined : data.stock,
+    // SP mới ghi thẳng; SP cũ điều chỉnh tồn trong transaction bên dưới (theo chênh lệch).
+    stock: current ? undefined : data.stock,
     featured: data.featured,
     flashSale: data.flashSale,
     flashSaleStartsAt: data.flashSaleStartsAt,
@@ -397,17 +434,21 @@ export async function upsertProduct(data: ProductInput) {
       });
     }
 
-    if (data.variants) {
-      // SP mới: chia đều tồn ban đầu cho các SKU. SP cũ: SKU đang có GIỮ tồn thật, SKU mới bắt đầu từ 0.
-      const initial = current ? 0 : Math.floor((data.stock ?? 0) / Math.max(1, labels.length));
-      for (const label of labels) {
-        await tx.sku.upsert({
-          where: { productId_label: { productId: saved.id, label } },
-          create: { productId: saved.id, label, stock: initial },
-          update: {},
-        });
+    if (data.variants) await syncSkusTx(tx, saved.id, labels, current ? 0 : (data.stock ?? 0));
+    for (const s of data.skus ?? []) {
+      const sku = await tx.sku.findUnique({ where: { productId_label: { productId: saved.id, label: s.label } } });
+      if (!sku) throw new Error(`Không có biến thể "${s.label}"`);
+      if (s.price !== undefined) await tx.sku.update({ where: { id: sku.id }, data: { price: s.price } });
+      if (s.stock !== undefined) await adjustStockTx(tx, saved.id, sku, s.stock - (s.stockWas ?? sku.stock));
+    }
+    if (current && !hasSkus) {
+      if (hadSkus) {
+        // Bỏ phân loại: gộp về 1 dòng tồn của sản phẩm.
+        const merged = data.stock ?? current.skus.reduce((n, k) => n + k.stock, 0);
+        await tx.product.update({ where: { id: saved.id }, data: { stock: merged } });
+      } else if (data.stock !== undefined) {
+        await adjustStockTx(tx, saved.id, null, data.stock - (data.stockWas ?? current.stock));
       }
-      await tx.sku.deleteMany({ where: { productId: saved.id, label: { notIn: labels } } });
     }
 
     return tx.product.findUniqueOrThrow({ where: { id: saved.id }, include: productInclude });

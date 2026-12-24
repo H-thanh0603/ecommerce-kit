@@ -7,6 +7,7 @@ vi.mock("next/cache", () => ({
 
 import { prisma } from "./db";
 import { upsertProduct } from "./catalog";
+import { createOrder, updateOrderStatus } from "./order";
 import { parseProductBody } from "./product-input";
 
 const created: string[] = [];
@@ -103,5 +104,80 @@ describe("sửa sản phẩm không làm mất dữ liệu", () => {
     expect(() => parseProductBody({ slug: "a", name: "A", price: "abc" })).toThrow(/Giá/);
     await expect(upsertProduct({ id: "khong-co", slug: "x", name: "X" })).rejects.toThrow(/Không tìm thấy/);
     await expect(upsertProduct({ slug: "x", name: "X" })).rejects.toThrow(/Thiếu giá/);
+  });
+
+  it("giá riêng + tồn từng biến thể; chỉ cộng phần chênh lệch nên đơn bán xen giữa không bị ghi đè", async () => {
+    const { p } = await makeVariantProduct();
+    await prisma.sku.updateMany({ where: { productId: p.id }, data: { stock: 10 } });
+    // Admin mở form lúc tồn 10; trong lúc đó bán 3.
+    await prisma.sku.updateMany({ where: { productId: p.id, label: "S" }, data: { stock: 7 } });
+    const saved = await upsertProduct({
+      ...parseProductBody({
+        slug: p.slug,
+        name: p.name,
+        variants: p.variants,
+        skus: [
+          { label: "S", price: 80_000, stock: 15, stockWas: 10 },
+          { label: "M", price: "", stock: 10, stockWas: 10 },
+        ],
+      }),
+      id: p.id,
+    });
+    expect(saved.skus?.map((s) => [s.label, s.price, s.stock])).toEqual([["S", 80_000, 12], ["M", null, 10]]);
+    const moves = await prisma.stockMovement.findMany({ where: { productId: p.id } });
+    expect(moves.map((m) => [m.delta, m.reason])).toEqual([[5, "adjust"]]);
+    const wh = await prisma.warehouseStock.findFirst({ where: { productId: p.id, skuKey: "S", warehouse: { isDefault: true } } });
+    if (wh) expect(wh.stock).toBe(10); // dòng kho tạo lúc tồn 5, cộng đúng chênh lệch 5
+  });
+
+  it("không cho trừ quá tồn thật; nhãn lạ và lựa chọn trùng bị từ chối", async () => {
+    const { p } = await makeVariantProduct();
+    const save = (over: object) => upsertProduct({ ...parseProductBody({ slug: p.slug, name: p.name, ...over }), id: p.id });
+    await prisma.sku.updateMany({ where: { productId: p.id, label: "S" }, data: { stock: 1 } });
+    await expect(save({ skus: [{ label: "S", stock: 0, stockWas: 5 }] })).rejects.toThrow(/vừa thay đổi/);
+    await expect(save({ skus: [{ label: "XXL", stock: 1 }] })).rejects.toThrow(/Không có biến thể/);
+    await expect(save({ variants: [{ name: "Size", options: ["S", "S"] }] })).rejects.toThrow(/trùng/);
+  });
+
+  it("đơn lấy giá riêng của biến thể (không tin giá client); biến thể đang trong đơn chưa xong thì không xóa được", async () => {
+    const { p } = await makeVariantProduct();
+    await prisma.product.update({ where: { id: p.id }, data: { unit: "cai" } });
+    await upsertProduct({ id: p.id, slug: p.slug, name: p.name, skus: [{ label: "M", price: 130_000 }] });
+    const sku = await prisma.sku.findFirstOrThrow({ where: { productId: p.id, label: "M" } });
+    const line = { productId: p.id, slug: p.slug, name: p.name, image: "", price: 1, quantity: 2, variantLabel: "M", skuId: sku.id };
+    const order = await createOrder({
+      customer: "Giá biến thể",
+      email: `sku-${uid()}@kit.vn`,
+      phone: "0900000000",
+      address: "1 Test, Q1",
+      paymentMethod: "cod",
+      items: [line],
+    });
+    try {
+      expect(order.subtotal).toBe(260_000);
+      expect(order.items[0].price).toBe(130_000);
+      const drop = () => upsertProduct({ id: p.id, slug: p.slug, name: p.name, variants: [{ id: "size", name: "Size", options: ["S"] }] });
+      await expect(drop()).rejects.toThrow(order.code);
+      await updateOrderStatus(order.id, "cancelled");
+      expect((await drop()).skus?.map((s) => s.label)).toEqual(["S"]);
+    } finally {
+      await prisma.order.deleteMany({ where: { id: order.id } });
+    }
+  });
+
+  it("bỏ hết phân loại → gộp tồn về sản phẩm; thêm lại phân loại → tồn theo biến thể", async () => {
+    const { p } = await makeVariantProduct();
+    const flat = await upsertProduct({ id: p.id, slug: p.slug, name: p.name, variants: [] });
+    expect([flat.stock, flat.skus?.length]).toEqual([10, 0]);
+    const more = await upsertProduct({ id: p.id, slug: p.slug, name: p.name, stock: 12, stockWas: 10 });
+    expect(more.stock).toBe(12);
+    const again = await upsertProduct({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      variants: [{ id: "v", name: "Màu", options: ["Đen"] }],
+      skus: [{ label: "Đen", stock: 4, stockWas: 0 }],
+    });
+    expect(again.stock).toBe(4);
   });
 });

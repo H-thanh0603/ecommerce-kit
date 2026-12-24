@@ -1,3 +1,4 @@
+import { priceRange } from "@/lib/variants";
 import type { Product } from "@/types";
 
 const APP = () => process.env.APP_URL || "http://localhost:3000";
@@ -42,6 +43,7 @@ export function OrganizationJsonLd({
 }
 
 export function ProductJsonLd({ product, category }: { product: Product; category: string }) {
+  const { min, max } = priceRange(product);
   const json = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -50,9 +52,10 @@ export function ProductJsonLd({ product, category }: { product: Product; categor
     image: product.images.slice(0, 4),
     category,
     offers: {
-      "@type": "Offer",
+      ...(min === max
+        ? { "@type": "Offer", price: min }
+        : { "@type": "AggregateOffer", lowPrice: min, highPrice: max, offerCount: product.skus?.length }),
       priceCurrency: "VND",
-      price: product.price,
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       url: `${APP()}/san-pham/${product.slug}`,
     },

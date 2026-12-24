@@ -1,33 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/lib/wishlist";
 import { useFeatures } from "@/lib/features";
 import { AnalyticsEvents, trackEvent } from "@/lib/analytics";
-import type { Product } from "@/types";
+import { useVariantSelection } from "@/components/product/VariantSelection";
 import { IconHeart, IconHeartFill } from "@/components/icons";
 
-export function AddToCart({ product }: { product: Product }) {
+export function AddToCart() {
+  const { product, picked, pick, label: variantLabel, sku, stock, price } = useVariantSelection();
   const { add, setDrawerOpen } = useCart();
   const wishlist = useWishlist();
   const features = useFeatures();
   const step = product.unit === "kg" ? 100 : 1;
   const [qty, setQty] = useState(step);
-  const [picked, setPicked] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
-
-  const variantLabel = useMemo(() => {
-    if (!product.variants?.length) return undefined;
-    return product.variants.map((v) => picked[v.id] || v.options[0]).join(" / ");
-  }, [picked, product.variants]);
-
-  const sku = useMemo(
-    () => (variantLabel ? product.skus?.find((s) => s.label === variantLabel) : product.skus?.[0]),
-    [product.skus, variantLabel],
-  );
-  const stock = sku?.stock ?? product.stock;
 
   const submit = () => {
     if (stock < qty) {
@@ -40,7 +29,7 @@ export function AddToCart({ product }: { product: Product }) {
       productId: product.id,
       slug: product.slug,
       qty,
-      price: product.price,
+      price,
       variant: variantLabel,
     });
     setMsg("Đã thêm vào giỏ hàng");
@@ -66,7 +55,8 @@ export function AddToCart({ product }: { product: Product }) {
                 return (
                   <button
                     key={opt}
-                    onClick={() => setPicked((p) => ({ ...p, [v.id]: opt }))}
+                    aria-pressed={active}
+                    onClick={() => pick(v.id, opt)}
                     className={`rounded-full border px-3 py-1.5 text-sm ${
                       active ? "border-primary bg-primary text-white" : "border-line bg-white"
                     }`}

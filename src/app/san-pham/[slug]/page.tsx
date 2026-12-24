@@ -7,6 +7,7 @@ import { siteConfig } from "@/config/site";
 import { isFeatureOn } from "@/server/settings";
 import { AddToCart } from "@/components/product/AddToCart";
 import { StickyBuyBar } from "@/components/product/StickyBuyBar";
+import { SelectedPrice, VariantSelection } from "@/components/product/VariantSelection";
 import { Reviews } from "@/components/product/Reviews";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { BreadcrumbJsonLd, ProductJsonLd } from "@/components/seo/JsonLd";
@@ -37,9 +38,11 @@ export default async function ProductPage({ params }: Props) {
   ]);
 
   return (
+    <VariantSelection product={product}>
     <div className="mx-auto max-w-6xl px-4 py-10">
       <ProductJsonLd product={product} category={product.category} />
-      <RecentTracker product={product} />      <BreadcrumbJsonLd
+      <RecentTracker product={product} />
+      <BreadcrumbJsonLd
         trail={[
           { name: "Trang chủ", href: "/" },
           { name: "Sản phẩm", href: "/san-pham" },
@@ -62,12 +65,7 @@ export default async function ProductPage({ params }: Props) {
               {product.rating} · {product.reviewCount || productReviews.length} đánh giá
             </p>
           )}
-          <div className="mt-4 flex items-end gap-3">
-            <p className="text-3xl font-medium">{money(product.price)}</p>
-            {product.compareAtPrice ? (
-              <p className="pb-1 text-muted line-through">{money(product.compareAtPrice)}</p>
-            ) : null}
-          </div>
+          <SelectedPrice />
           {stockBadgeOn && (
             <p className="mt-2 text-sm text-muted">
               Còn {product.stock} sản phẩm · Đã bán {product.sold}
@@ -85,7 +83,7 @@ export default async function ProductPage({ params }: Props) {
             </dl>
           )}
           <div className="mt-8">
-            <AddToCart product={product} />
+            <AddToCart />
           </div>
           <ul className="mt-8 space-y-1 text-sm text-muted">
             <li>Giao {siteConfig.shipping.estimatedDays}</li>
@@ -104,7 +102,8 @@ export default async function ProductPage({ params }: Props) {
         </section>
       )}
 
-      <StickyBuyBar product={product} />
+      <StickyBuyBar />
     </div>
+    </VariantSelection>
   );
 }
