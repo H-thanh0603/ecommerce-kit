@@ -1,3 +1,28 @@
+# PROGRESS — đợt 2026-12-24
+
+Đợt trước (2026-11-30) giữ nguyên bên dưới.
+
+## Đã làm
+
+- **Dữ liệu sản phẩm:** sửa sản phẩm không còn làm mất biến thể, giá gốc, hạn sale; Excel đúng cột.
+  Admin quản lý biến thể, giá riêng, giá vốn; sửa tồn chỉ áp phần chênh lệch (`adjustStockTx`).
+- **Đơn hàng:** thêm `returning` (chưa cộng tồn) và `returned` (đã cộng tồn). Lọc doanh thu bằng `VOID_ORDER_STATUSES`,
+  không so tay với `"cancelled"`. Đơn COD / chuyển khoản không còn tự hủy sau 24h. Khách chỉ thấy đơn vãng lai sau khi xác minh email.
+- **Thanh toán:** mọi cổng chốt tiền qua `payment-settle.ts`; tiền về đơn đã đóng thì mở phiếu hoàn và báo shop;
+  mỗi lần trả một mã giao dịch; mỗi shop một bộ khóa (`tenantEnv`, hậu tố `__<SLUG>`); server chặn phương thức đã tắt.
+- **GHN:** webhook `/api/shipping/ghn/webhook`; vận đơn do shop trả phí ship vì tổng đơn đã gồm ship.
+- **Báo cáo lãi:** `/admin/loi-nhuan`. Giá vốn chụp vào `OrderItem.costPrice` lúc bán. `toProduct` cố ý không có giá vốn
+  vì nó ra API công khai; màn admin dùng `withCosts`.
+- **SEO:** sitemap đủ sản phẩm theo từng shop, title / canonical / noindex từng trang.
+- **CI / Docker:** migrate đủ public + platform trên DB trống, image build được.
+
+## Chưa kiểm chứng
+
+- Chưa gọi sandbox thật của VNPay, MoMo, PayOS, Stripe, SePay, GHN; mới test bằng phản hồi giả theo tài liệu của họ.
+- GHN: mất / hỏng hàng và giao một phần chỉ báo shop, không tự sửa đơn. Tạo vận đơn vẫn phải gõ tay mã quận / phường.
+
+---
+
 # PROGRESS — đợt nâng cấp 2026-11-30
 
 Nhật ký làm việc + quyết định + số đo cho đợt này. Đọc cùng `docs/AUDIT_REPORT.md` (audit 09/2026)
