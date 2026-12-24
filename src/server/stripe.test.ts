@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildStripeSessionParams,
   handleStripeWebhook,
+  stripeCharge,
   toStripeUnitAmount,
   verifyStripeSignature,
   type StripeOrderStore,
@@ -121,5 +122,47 @@ describe("Stripe payment adapter", () => {
     });
     expect(r2.ok).toBe(true);
     expect(markFailed).toHaveBeenCalledWith("EK-USD1");
+  });
+
+  it("đơn VND thu bằng USD: quy đổi theo tỷ giá, thiếu tỷ giá thì từ chối", () => {
+    vi.stubEnv("STRIPE_CURRENCY", "usd");
+    try {
+      expect(() => buildStripeSessionParams({ code: "EK-1", total: 500_000, currency: "VND" })).toThrow(/EXCHANGE_RATE/);
+      vi.stubEnv("STRIPE_EXCHANGE_RATE", "25000");
+      expect(stripeCharge(500_000, "VND")).toEqual({ currency: "usd", unitAmount: 2000 });
+      expect(stripeCharge(500_001, "VND").unitAmount).toBe(2001); // làm tròn lên
+      const p = buildStripeSessionParams({ code: "EK-1", total: 500_000, currency: "VND" });
+      expect(p.get("line_items[0][price_data][unit_amount]")).toBe("2000");
+      expect(p.get("metadata[orderTotal]")).toBe("500000");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("webhook đơn quy đổi: khớp orderTotal thì gạch, tổng đơn đổi thì từ chối", async () => {
+    const now = 1_760_000_000;
+    const markPaid = vi.fn();
+    const store: StripeOrderStore = {
+      findOrder: async (code) => ({ code, total: 500_000, paymentStatus: "pending" }),
+      markPaid,
+      markFailed: vi.fn(),
+    };
+    const event = (orderTotal: string) =>
+      JSON.stringify({
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: "cs_fx",
+            metadata: { orderCode: "EK-FX", orderTotal },
+            payment_status: "paid",
+            amount_total: 2000,
+            currency: "usd",
+          },
+        },
+      });
+    const send = (raw: string) => handleStripeWebhook(raw, signStripe(raw, now), store, { secret: WH_SECRET, nowSec: now });
+    expect((await send(event("400000"))).ok).toBe(false);
+    expect(markPaid).not.toHaveBeenCalled();
+    expect(await send(event("500000"))).toMatchObject({ ok: true, paid: true });
   });
 });

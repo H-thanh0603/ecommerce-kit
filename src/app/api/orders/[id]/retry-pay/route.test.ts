@@ -14,6 +14,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { POST } from "./route";
+import { testSite } from "@/server/test-site";
 import { prisma } from "@/server/db";
 import { createOrder, getProductById } from "@/server/commerce";
 import { defaultWarehouse, setWarehouseStock } from "@/server/warehouse";
@@ -64,6 +65,9 @@ function retryReq(id: string, body: unknown) {
   });
 }
 
+// Cổng online mặc định tắt trong site.ts — bật riêng trong file test này.
+testSite.payments.vnpay.enabled = true;
+
 describe("retry-pay chống IDOR", () => {
   const createdIds: string[] = [];
 
@@ -111,6 +115,23 @@ describe("retry-pay chống IDOR", () => {
     const text = await res.text();
     expect(text).not.toContain(email);
     expect(text).not.toContain("payUrl");
+  });
+
+  it("đơn đã hủy hoặc cổng đã tắt → không cấp link trả tiền", async () => {
+    const email = `rt-off-${Date.now()}@kit.vn`;
+    const order = await makeGuestOrder(email);
+    createdIds.push(order.id);
+    const call = () => POST(retryReq(order.id, { email }), { params: Promise.resolve({ id: order.id }) });
+    testSite.payments.vnpay.enabled = false;
+    try {
+      expect((await call()).status).toBe(400);
+    } finally {
+      testSite.payments.vnpay.enabled = true;
+    }
+    await prisma.order.update({ where: { id: order.id }, data: { status: "cancelled" } });
+    const res = await call();
+    expect(res.status).toBe(400);
+    expect((await res.json()).payUrl).toBeUndefined();
   });
 
   it("admin không cần email → pass", async () => {

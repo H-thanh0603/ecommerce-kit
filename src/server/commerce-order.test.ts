@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
+import { testSite } from "@/server/test-site";
 import { prisma } from "./db";
 import { createOrder, getProductById } from "./commerce";
 import { defaultWarehouse, setWarehouseStock } from "./warehouse";
@@ -19,6 +20,9 @@ async function restock(pickStock = 5, whStock = 5) {
   await prisma.sku.update({ where: { id: sku.id }, data: { stock: pickStock } });
   return { before: before!, sku, wh };
 }
+
+// Cổng online mặc định tắt trong site.ts — bật riêng trong file test này.
+testSite.payments.vnpay.enabled = true;
 
 describe("createOrder", () => {
   it("trừ tồn SKU, không tin giá client, mã EK- tuần tự", async () => {

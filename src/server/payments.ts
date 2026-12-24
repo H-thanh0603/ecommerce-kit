@@ -1,3 +1,5 @@
+import { getEffectiveSiteConfig } from "@/server/settings";
+
 /**
  * Chỗ cắm cổng thanh toán.
  * COD / chuyển khoản có sẵn. MoMo, VNPay, ZaloPay: thêm adapter cùng chữ ký, đăng ký trong providers.
@@ -101,6 +103,39 @@ const providers: Record<string, PaymentProvider> = {
 
 export function getPaymentProvider(key: string) {
   return providers[key];
+}
+
+/** Cổng chỉ nhận VND — shop bán bằng tiền khác mà gọi sẽ thu nhầm mệnh giá. */
+const VND_ONLY = new Set(["vnpay", "momo", "payos", "vietqr"]);
+
+/**
+ * Kiểm tra phương thức dùng được NGAY LÚC NÀY: có hỗ trợ, admin đang bật, đủ khóa, đúng loại tiền.
+ * Gọi trước khi trừ tồn — client tự gửi phương thức đã tắt sẽ bị từ chối ở đây.
+ */
+export async function assertPaymentAvailable(method: string) {
+  if (!providers[method] || method === "zalopay") throw new Error("Phương thức thanh toán không hỗ trợ");
+  const site = await getEffectiveSiteConfig();
+  if (!site.payments[method as keyof typeof site.payments]?.enabled) {
+    throw new Error("Phương thức thanh toán này đang tắt — chọn phương thức khác");
+  }
+  const currency = site.currency.code.toUpperCase();
+  if (VND_ONLY.has(method) && currency !== "VND") {
+    throw new Error("Phương thức thanh toán này chỉ nhận VND");
+  }
+  if (method === "vnpay" && !(await import("@/server/vnpay")).vnpayConfigured()) {
+    throw new Error("Chưa cấu hình VNPay (.env VNPAY_*)");
+  }
+  if (method === "momo" && !(await import("@/server/momo")).momoConfigured()) {
+    throw new Error("Chưa cấu hình MoMo (.env MOMO_*)");
+  }
+  if (method === "payos" && !(await import("@/server/payos")).payosConfigured()) {
+    throw new Error("Chưa cấu hình PayOS (.env PAYOS_*)");
+  }
+  if (method === "stripe") {
+    const { stripeConfigured, stripeCharge } = await import("@/server/stripe");
+    if (!stripeConfigured()) throw new Error("Chưa cấu hình Stripe (.env STRIPE_*)");
+    stripeCharge(1_000_000, currency); // ném lỗi khi thiếu tỷ giá
+  }
 }
 
 export async function processPayment(method: string, order: { code: string; total: number; ip?: string }) {

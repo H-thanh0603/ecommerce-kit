@@ -24,6 +24,24 @@ export function resolveStripeCurrency(override?: string): string {
   return (override || process.env.STRIPE_CURRENCY || siteConfig.currency.code || "vnd").trim().toLowerCase();
 }
 
+/**
+ * Số tiền Stripe thu cho đơn ghi bằng tiền của shop.
+ * Khác loại tiền → bắt buộc STRIPE_EXCHANGE_RATE (bao nhiêu tiền shop đổi 1 đơn vị tiền Stripe, VD 25400).
+ * Thiếu tỷ giá thì ném lỗi: thà không thu còn hơn thu 500.000 USD cho đơn 500.000đ.
+ */
+export function stripeCharge(total: number, orderCurrency?: string): { currency: string; unitAmount: number } {
+  const from = (orderCurrency || siteConfig.currency.code || "vnd").trim().toLowerCase();
+  const currency = (process.env.STRIPE_CURRENCY || from).trim().toLowerCase();
+  if (currency === from) return { currency, unitAmount: toStripeUnitAmount(total, currency) };
+  const rate = Number(process.env.STRIPE_EXCHANGE_RATE || 0);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error(`Stripe thu ${currency.toUpperCase()} nhưng shop bán ${from.toUpperCase()} — cần đặt STRIPE_EXCHANGE_RATE`);
+  }
+  // Làm tròn LÊN đơn vị nhỏ nhất — shop không thu thiếu.
+  const minor = ZERO_DECIMAL_CURRENCIES.has(currency) ? 1 : 100;
+  return { currency, unitAmount: Math.ceil(Number(((total / rate) * minor).toFixed(6))) };
+}
+
 /** Chuyển giá đơn sang đơn vị nhỏ nhất của Stripe (VND: giữ nguyên; USD/EUR: ×100). */
 export function toStripeUnitAmount(amount: number, currency: string): number {
   const code = currency.trim().toLowerCase();
@@ -42,12 +60,13 @@ export function buildStripeSessionParams(order: {
   appUrl?: string;
 }) {
   const app = (order.appUrl || process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
-  const currency = resolveStripeCurrency(order.currency);
-  const unitAmount = toStripeUnitAmount(order.total, currency);
+  const { currency, unitAmount } = stripeCharge(order.total, order.currency);
   const params = new URLSearchParams();
   params.set("mode", "payment");
   params.set("client_reference_id", order.code);
   params.set("metadata[orderCode]", order.code);
+  // Tổng đơn lúc tạo phiên — webhook đối chiếu theo số này, không phụ thuộc tỷ giá đổi sau đó.
+  params.set("metadata[orderTotal]", String(order.total));
   params.set("line_items[0][price_data][currency]", currency);
   params.set("line_items[0][price_data][unit_amount]", String(unitAmount));
   params.set("line_items[0][price_data][product_data][name]", `Order ${order.code}`);
@@ -71,8 +90,10 @@ export async function buildStripePayUrl(order: {
   if (!stripeConfigured()) {
     return { ok: false, message: "Chưa cấu hình STRIPE_SECRET_KEY" };
   }
-  const params = buildStripeSessionParams(order);
   try {
+    const { getEffectiveSiteConfig } = await import("@/server/settings");
+    const currency = order.currency || (await getEffectiveSiteConfig()).currency.code;
+    const params = buildStripeSessionParams({ ...order, currency });
     const res = await fetch(stripeApiUrl(), {
       method: "POST",
       headers: {
@@ -207,15 +228,22 @@ export async function handleStripeWebhook(
   const order = await store.findOrder(code).catch(() => null);
   if (!order) return { ok: true, message: "Bỏ qua: không thấy đơn", orderCode: code };
 
-  const currency = resolveStripeCurrency(session.currency || undefined);
-  const expectedAmount = toStripeUnitAmount(order.total, currency);
   const paidAmount = Number(session.amount_total ?? 0);
-  if (paidAmount < expectedAmount) {
-    return {
-      ok: false,
-      message: `Số tiền không khớp (${paidAmount} < ${expectedAmount} ${currency})`,
-      orderCode: code,
-    };
+  if (session.metadata?.orderTotal) {
+    // Phiên do hệ thống tạo: Stripe chỉ báo paid khi thu đủ amount_total → chỉ cần đơn chưa đổi tổng.
+    if (Number(session.metadata.orderTotal) !== order.total || paidAmount <= 0) {
+      return { ok: false, message: `Tổng đơn đã đổi (${session.metadata.orderTotal} ≠ ${order.total})`, orderCode: code };
+    }
+  } else {
+    const currency = resolveStripeCurrency(session.currency || undefined);
+    const expectedAmount = toStripeUnitAmount(order.total, currency);
+    if (paidAmount < expectedAmount) {
+      return {
+        ok: false,
+        message: `Số tiền không khớp (${paidAmount} < ${expectedAmount} ${currency})`,
+        orderCode: code,
+      };
+    }
   }
 
   const ref = String(session.payment_intent || session.id || "");

@@ -1,4 +1,5 @@
 import { describe, expect, it, afterAll, afterEach, vi } from "vitest";
+import { testSite } from "@/server/test-site";
 import { prisma } from "./db";
 import { createOrder, getProductById, cancelStalePendingOrders, updateOrderStatus } from "./commerce";
 import { defaultWarehouse, setWarehouseStock } from "./warehouse";
@@ -38,6 +39,9 @@ afterAll(async () => {
   const wh = await defaultWarehouse();
   if (wh) await setWarehouseStock(wh.id, PID, "", 12);
 });
+
+// Cổng online mặc định tắt trong site.ts — bật riêng trong file test này.
+testSite.payments.vnpay.enabled = true;
 
 describe("cancelStalePendingOrders", () => {
   it("hủy đơn pending quá hạn + hoàn tồn; đơn mới và đơn paid giữ nguyên", async () => {

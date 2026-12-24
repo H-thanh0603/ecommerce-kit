@@ -1,7 +1,7 @@
 import { prisma } from "@/server/db";
 import { siteConfig } from "@/config/site";
 import { toOrder } from "@/server/map";
-import { processPayment } from "@/server/payments";
+import { assertPaymentAvailable, processPayment } from "@/server/payments";
 import { onOrderCreated, onOrderStatusChanged } from "@/server/events";
 import { assertCouponTx } from "@/server/coupon";
 import { consumeGiftTx } from "@/server/giftcard";
@@ -265,32 +265,10 @@ export async function generateOrderCode(tx: Prisma.TransactionClient) {
   throw new Error("Không sinh được mã đơn — thử lại");
 }
 
-/** Method được phép checkout — còn lại (zalopay/unknown/...) reject TRƯỚC transaction. */
-const SUPPORTED_PAYMENT_METHODS = new Set(["cod", "bankTransfer", "vnpay", "momo", "vietqr", "payos", "stripe"]);
-
 export async function createOrder(input: CheckoutInput) {
   if (!input.items.length) throw new Error("Giỏ hàng trống");
-  // Whitelist TRƯỚC transaction: method lạ (zalopay/unknown/...) bị từ chối
-  // trước khi trừ tồn — không bao giờ tạo đơn + trừ tồn cho method không hỗ trợ.
-  if (!SUPPORTED_PAYMENT_METHODS.has(input.paymentMethod)) {
-    throw new Error("Phương thức thanh toán không hỗ trợ");
-  }
-  if (input.paymentMethod === "vnpay") {
-    const { vnpayConfigured } = await import("@/server/vnpay");
-    if (!vnpayConfigured()) throw new Error("Chưa cấu hình VNPay (.env VNPAY_*)");
-  }
-  if (input.paymentMethod === "momo") {
-    const { momoConfigured } = await import("@/server/momo");
-    if (!momoConfigured()) throw new Error("Chưa cấu hình MoMo (.env MOMO_*)");
-  }
-  if (input.paymentMethod === "payos") {
-    const { payosConfigured } = await import("@/server/payos");
-    if (!payosConfigured()) throw new Error("Chưa cấu hình PayOS (.env PAYOS_*)");
-  }
-  if (input.paymentMethod === "stripe") {
-    const { stripeConfigured } = await import("@/server/stripe");
-    if (!stripeConfigured()) throw new Error("Chưa cấu hình Stripe (.env STRIPE_*)");
-  }
+  // Kiểm tra TRƯỚC transaction: method lạ / đang tắt / thiếu khóa bị từ chối trước khi trừ tồn.
+  await assertPaymentAvailable(input.paymentMethod);
   const warehouse = (await isFeatureOn("multiWarehouse")) ? await defaultWarehouse() : null;
 
   const ids = [...new Set(input.items.map((i) => i.productId))];

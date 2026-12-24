@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/server/db";
 import { toOrder } from "@/server/map";
-import { processPayment } from "@/server/payments";
+import { assertPaymentAvailable, processPayment } from "@/server/payments";
+import { publicError } from "@/server/errors";
 import { getSession } from "@/server/auth";
 import { withTenantHandler } from "@/server/request-tenant";
 
@@ -51,6 +52,14 @@ async function postHandler(req: Request, { params }: { params: Promise<{ id: str
   }
   if (row.paymentStatus === "paid") {
     return NextResponse.json({ message: "Đơn đã thanh toán" }, { status: 400 });
+  }
+  if (row.status === "cancelled") {
+    return NextResponse.json({ message: "Đơn đã hủy — đặt lại đơn mới" }, { status: 400 });
+  }
+  try {
+    await assertPaymentAvailable(row.paymentMethod);
+  } catch (e) {
+    return NextResponse.json({ message: publicError(e, "Chưa thanh toán lại được") }, { status: 400 });
   }
   const order = toOrder(row);
   try {
