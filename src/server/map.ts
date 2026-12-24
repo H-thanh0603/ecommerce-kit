@@ -1,7 +1,7 @@
 import type { Article, CartItem, Category, Order, Product, ProductVariant, Review } from "@/types";
 import { isFlashLive } from "@/lib/format";
 
-function parseJson<T>(raw: string, fallback: T): T {
+export function parseJson<T>(raw: string, fallback: T): T {
   try {
     return JSON.parse(raw) as T;
   } catch {

@@ -4,6 +4,7 @@ import { requireAdmin } from "@/server/auth";
 import { upsertProduct } from "@/server/commerce";
 import { withTenantHandler } from "@/server/request-tenant";
 import { publicError } from "@/server/errors";
+import { parseProductBody } from "@/server/product-input";
 
 async function getHandler(req: Request) {
   const { clientKey, rateLimit } = await import("@/server/rate-limit");
@@ -27,24 +28,7 @@ async function postHandler(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ message: "Cần quyền admin" }, { status: 401 });
   try {
-    const body = await req.json();
-    const product = await upsertProduct({
-      slug: String(body.slug || ""),
-      name: String(body.name || ""),
-      subtitle: body.subtitle,
-      description: String(body.description || ""),
-      price: Number(body.price),
-      compareAtPrice: body.compareAtPrice ? Number(body.compareAtPrice) : null,
-      images: Array.isArray(body.images) ? body.images : String(body.images || "").split("\n").filter(Boolean),
-      imageAlts: Array.isArray(body.imageAlts) ? body.imageAlts.map((a: unknown) => String(a || "").slice(0, 200)) : undefined,
-      tags: Array.isArray(body.tags) ? body.tags : String(body.tags || "").split(",").map((t: string) => t.trim()).filter(Boolean),
-      categorySlug: String(body.categorySlug || ""),
-      stock: Number(body.stock ?? 0),
-      featured: Boolean(body.featured),
-      flashSale: Boolean(body.flashSale),
-      published: body.published !== false,
-      attrs: body.attrs && typeof body.attrs === "object" ? body.attrs : undefined,
-    });
+    const product = await upsertProduct(parseProductBody(await req.json().catch(() => null)));
     const { logAudit } = await import("@/server/audit");
     await logAudit({
       actorId: admin.id,

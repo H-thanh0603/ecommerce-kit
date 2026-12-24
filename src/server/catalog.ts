@@ -1,5 +1,5 @@
 import { prisma } from "@/server/db";
-import { toArticle, toCategory, toProduct, toReview } from "@/server/map";
+import { parseJson, toArticle, toCategory, toProduct, toReview } from "@/server/map";
 import { normVi } from "@/lib/format";
 import { Prisma } from "@prisma/client";
 import { unstable_cache, revalidateTag } from "next/cache";
@@ -299,20 +299,21 @@ export async function deleteReview(id: string) {
   });
 }
 
-export async function upsertProduct(data: {
+export type ProductInput = {
   id?: string;
   slug: string;
   name: string;
   subtitle?: string;
-  description: string;
-  price: number;
+  description?: string;
+  price?: number;
   compareAtPrice?: number | null;
-  images: string[];
+  images?: string[];
   /** Alt text song song theo index với images ("" nếu trống) — phục vụ SEO/a11y. */
   imageAlts?: string[];
-  tags: string[];
-  categorySlug: string;
-  stock: number;
+  tags?: string[];
+  categorySlug?: string;
+  /** Tồn của SP không biến thể. SP có biến thể quản tồn theo từng SKU nên bỏ qua khi sửa. */
+  stock?: number;
   featured?: boolean;
   flashSale?: boolean;
   flashSaleStartsAt?: Date | null;
@@ -321,60 +322,92 @@ export async function upsertProduct(data: {
   variants?: Product["variants"];
   attrs?: Record<string, string>;
   unit?: "cai" | "kg";
-}) {
-  const category = await prisma.category.findUnique({ where: { slug: data.categorySlug } });
-  if (!category) throw new Error("Danh mục không tồn tại");
-  const options = data.variants || [];
-  const labels = cartesianLabels(options);
-  const attrs = data.attrs || {};
+  weightGrams?: number;
+};
+
+/**
+ * Tạo / sửa sản phẩm. Khi SỬA (có `id`): trường `undefined` = GIỮ NGUYÊN giá trị trong DB —
+ * form/Excel chỉ gửi vài trường không được phép xóa biến thể, giá gốc, lịch flash sale, đơn vị, ảnh.
+ * Muốn xóa thì gửi tường minh (`null`, `[]`, `{}`).
+ */
+export async function upsertProduct(data: ProductInput) {
+  const current = data.id
+    ? await prisma.product.findUnique({ where: { id: data.id }, include: { skus: true } })
+    : null;
+  if (data.id && !current) throw new Error("Không tìm thấy sản phẩm");
+  if (!data.slug.trim() || !data.name.trim()) throw new Error("Thiếu tên hoặc đường dẫn sản phẩm");
+  if (!current && data.price === undefined) throw new Error("Thiếu giá sản phẩm");
+  for (const [label, n] of [["Giá", data.price], ["Tồn", data.stock], ["Giá gốc", data.compareAtPrice]] as const) {
+    if (n != null && (!Number.isSafeInteger(n) || n < 0)) throw new Error(`${label} không hợp lệ`);
+  }
+
+  let categoryId = current?.categoryId;
+  if (!current || data.categorySlug !== undefined) {
+    const category = await prisma.category.findUnique({ where: { slug: data.categorySlug || "" } });
+    if (!category) throw new Error("Danh mục không tồn tại");
+    categoryId = category.id;
+  }
+
+  const labels = data.variants ? cartesianLabels(data.variants) : [];
+  const text = {
+    subtitle: data.subtitle ?? current?.subtitle ?? "",
+    description: data.description ?? current?.description ?? "",
+    tags: data.tags?.join(",") ?? current?.tags ?? "",
+    attrsJson: data.attrs ? JSON.stringify(data.attrs) : (current?.attrsJson ?? "{}"),
+  };
+  const attrs = parseJson<Record<string, string>>(text.attrsJson, {});
+  // Prisma bỏ qua key `undefined` khi update, dùng default của schema khi create.
   const payload = {
     slug: data.slug,
     name: data.name,
-    subtitle: data.subtitle || "",
-    description: data.description,
+    ...text,
     price: data.price,
-    compareAtPrice: data.compareAtPrice ?? null,
-    tags: data.tags.join(","),
-    optionsJson: JSON.stringify(options),
-    attrsJson: JSON.stringify(attrs),
+    compareAtPrice: data.compareAtPrice,
+    optionsJson: data.variants ? JSON.stringify(data.variants) : undefined,
     searchText: normVi(
-      [data.name, data.subtitle || "", data.description, data.tags.join(" "), Object.entries(attrs).map(([k, v]) => `${k} ${v}`).join(" ")].join(" "),
+      [data.name, text.subtitle, text.description, text.tags.split(",").join(" "), Object.entries(attrs).map(([k, v]) => `${k} ${v}`).join(" ")].join(" "),
     ),
-    stock: data.stock,
-    featured: Boolean(data.featured),
-    flashSale: Boolean(data.flashSale),
-    flashSaleStartsAt: data.flashSaleStartsAt ?? null,
-    flashSaleEndsAt: data.flashSaleEndsAt ?? null,
-    published: data.published ?? true,
-    unit: data.unit || "cai",
-    categoryId: category.id,
+    stock: current?.skus.length ? undefined : data.stock,
+    featured: data.featured,
+    flashSale: data.flashSale,
+    flashSaleStartsAt: data.flashSaleStartsAt,
+    flashSaleEndsAt: data.flashSaleEndsAt,
+    published: data.published,
+    unit: data.unit,
+    weightGrams: data.weightGrams,
   };
 
   const row = await prisma.$transaction(async (tx) => {
-    const saved = data.id
-      ? await tx.product.update({ where: { id: data.id }, data: payload })
-      : await tx.product.create({ data: { id: `p-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, ...payload } });
+    const saved = current
+      ? await tx.product.update({ where: { id: current.id }, data: { ...payload, categoryId } })
+      : await tx.product.create({
+          data: {
+            id: `p-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+            ...payload,
+            price: data.price!,
+            categoryId: categoryId!,
+          },
+        });
 
-    await tx.productImage.deleteMany({ where: { productId: saved.id } });
-    if (data.images.length) {
+    if (data.images) {
+      await tx.productImage.deleteMany({ where: { productId: saved.id } });
       const alts = data.imageAlts || [];
       await tx.productImage.createMany({
         data: data.images.map((url, sort) => ({ productId: saved.id, url, sort, alt: alts[sort] || "" })),
       });
     }
 
-    if (labels.length) {
-      const per = Math.max(1, Math.floor(data.stock / labels.length));
+    if (data.variants) {
+      // SP mới: chia đều tồn ban đầu cho các SKU. SP cũ: SKU đang có GIỮ tồn thật, SKU mới bắt đầu từ 0.
+      const initial = current ? 0 : Math.floor((data.stock ?? 0) / Math.max(1, labels.length));
       for (const label of labels) {
         await tx.sku.upsert({
           where: { productId_label: { productId: saved.id, label } },
-          create: { productId: saved.id, label, stock: per },
-          update: { stock: per },
+          create: { productId: saved.id, label, stock: initial },
+          update: {},
         });
       }
-      await tx.sku.deleteMany({
-        where: { productId: saved.id, label: { notIn: labels } },
-      });
+      await tx.sku.deleteMany({ where: { productId: saved.id, label: { notIn: labels } } });
     }
 
     return tx.product.findUniqueOrThrow({ where: { id: saved.id }, include: productInclude });
