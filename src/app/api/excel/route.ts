@@ -3,6 +3,7 @@ import { requireAdmin } from "@/server/auth";
 import { isFeatureOn } from "@/server/settings";
 import { rateLimit, clientKey } from "@/server/rate-limit";
 import { exportProductsXlsx, importProductsXlsx } from "@/server/excel";
+import { publicError } from "@/server/errors";
 import { withTenantHandler } from "@/server/request-tenant";
 
 async function getHandler(req: Request) {
@@ -38,8 +39,20 @@ async function postHandler(req: Request) {
   if (buf.length < 4 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
     return NextResponse.json({ message: "File không phải .xlsx hợp lệ" }, { status: 400 });
   }
-  const n = await importProductsXlsx(buf);
-  return NextResponse.json({ imported: n });
+  try {
+    const result = await importProductsXlsx(buf);
+    const { logAudit } = await import("@/server/audit");
+    await logAudit({
+      actorId: admin.id,
+      actorEmail: admin.email,
+      action: "product.import",
+      entity: "Product",
+      after: { imported: result.imported, failed: result.errors.length },
+    });
+    return NextResponse.json(result);
+  } catch (e) {
+    return NextResponse.json({ message: publicError(e, "Không đọc được file Excel") }, { status: 400 });
+  }
 }
 
 export const GET = withTenantHandler(getHandler);

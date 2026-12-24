@@ -1,4 +1,6 @@
 import { getProductBySlug, listProducts, upsertProduct } from "@/server/commerce";
+import { publicError } from "@/server/errors";
+import { parseProductBody } from "@/server/product-input";
 
 // exceljs — thay xlsx (CVE) — admin-only route đã requireAdmin + size limit.
 async function excel() {
@@ -47,52 +49,65 @@ export async function exportProductsXlsx() {
   return Buffer.from(buf);
 }
 
-export async function importProductsXlsx(buf: Buffer) {
+export type ImportResult = { imported: number; errors: { row: number; message: string }[] };
+
+/** Ô Excel có thể là chuỗi, số, công thức, rich text, link — quy về chuỗi hiển thị. */
+function cellText(value: unknown): string {
+  if (value == null) return "";
+  if (typeof value !== "object") return String(value).trim();
+  const v = value as { result?: unknown; text?: unknown; richText?: { text: string }[] };
+  if (v.richText) return v.richText.map((r) => r.text).join("").trim();
+  if (v.text !== undefined) return cellText(v.text);
+  if ("result" in v) return cellText(v.result);
+  return "";
+}
+
+/**
+ * Nhập sản phẩm theo `slug`: có rồi → cập nhật, chưa có → tạo mới.
+ * Cột thiếu hoặc ô trống = GIỮ NGUYÊN dữ liệu hiện có (ảnh, biến thể, lịch sale không nằm trong file).
+ * Từng dòng độc lập: dòng lỗi được báo lại, không chặn các dòng khác.
+ */
+export async function importProductsXlsx(buf: Buffer): Promise<ImportResult> {
   const ExcelJS = await excel();
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
   const sheet = wb.worksheets[0];
-  if (!sheet) return 0;
-  const headerRow = sheet.getRow(1);
-  const headers = headerRow.values as (string | undefined)[];
-  const colOf = (name: string) => headers.findIndex((h) => h === name);
-  const idx = {
-    slug: colOf("slug"),
-    name: colOf("name"),
-    subtitle: colOf("subtitle"),
-    description: colOf("description"),
-    price: colOf("price"),
-    stock: colOf("stock"),
-    category: colOf("category"),
-    tags: colOf("tags"),
-    published: colOf("published"),
-  };
-  if (idx.slug < 0 || idx.name < 0) return 0;
-  let n = 0;
+  if (!sheet) throw new Error("File không có trang tính nào");
+  // `eachCell` trả số cột 1-based — cùng hệ với `row.getCell`, không tự cộng trừ chỉ số.
+  const cols = new Map<string, number>();
+  sheet.getRow(1).eachCell((cell, col) => cols.set(cellText(cell.value).toLowerCase(), col));
+  if (!cols.has("slug") || !cols.has("name")) throw new Error("Thiếu cột slug hoặc name ở dòng tiêu đề");
+
+  const result: ImportResult = { imported: 0, errors: [] };
   for (let r = 2; r <= sheet.rowCount; r++) {
     const row = sheet.getRow(r);
-    const get = (i: number) => (i >= 0 ? row.getCell(i + 1).value : null);
-    const slug = String(get(idx.slug) ?? "").trim();
-    const name = String(get(idx.name) ?? "").trim();
-    if (!slug || !name) continue;
-    const existing = await getProductBySlug(slug);
-    await upsertProduct({
-      id: existing?.product.id,
-      slug,
-      name,
-      subtitle: String(get(idx.subtitle) ?? ""),
-      description: String(get(idx.description) ?? name),
-      price: Number(get(idx.price) ?? 0),
-      stock: Number(get(idx.stock) ?? 0),
-      categorySlug: String(get(idx.category) ?? ""),
-      images: [],
-      tags: String(get(idx.tags) ?? "")
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean),
-      published: Number(get(idx.published) ?? 1) !== 0,
-    });
-    n += 1;
+    const get = (name: string) => {
+      const col = cols.get(name);
+      return (col && cellText(row.getCell(col).value)) || undefined;
+    };
+    const slug = get("slug");
+    const name = get("name");
+    if (!slug && !name) continue;
+    try {
+      const published = get("published")?.toLowerCase();
+      const input = parseProductBody({
+        slug,
+        name,
+        subtitle: get("subtitle"),
+        description: get("description"),
+        price: get("price"),
+        stock: get("stock"),
+        categorySlug: get("category"),
+        tags: get("tags"),
+        unit: get("unit"),
+        published: published === undefined ? undefined : !["0", "false"].includes(published),
+      });
+      const existing = await getProductBySlug(input.slug);
+      await upsertProduct({ ...input, id: existing?.product.id });
+      result.imported += 1;
+    } catch (e) {
+      result.errors.push({ row: r, message: publicError(e, "Không lưu được dòng này") });
+    }
   }
-  return n;
+  return result;
 }
